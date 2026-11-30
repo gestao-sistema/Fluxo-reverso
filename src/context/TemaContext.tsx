@@ -11,6 +11,7 @@ import { useLocation } from 'react-router-dom';
 import { empresaDoPerfil, marcaDoTema, resolverTema, temaDoModo, type Tema } from '../lib/tema';
 import { useAuth } from './AuthContext';
 import { useModoCor } from '../hooks/useModoCor';
+import { atualizarIdentidadePwa } from '../lib/pwa';
 
 interface Declaracao {
   dono: symbol;
@@ -47,7 +48,9 @@ export function TemaProvider({ children }: { children: ReactNode }) {
     raiz.dataset.contexto = contexto;
     raiz.dataset.modo = modo;
     // Padrão visual AZIME: a marca e o tema dos tokens vivem em <html>. O conjunto das duas empresas é a AZIME.
-    raiz.dataset.brand = marcaDoTema(tema);
+    const marca = marcaDoTema(tema);
+    raiz.dataset.brand = marca;
+    atualizarIdentidadePwa(marca);
     raiz.dataset.theme = temaDoModo(modo);
     // Controles nativos (campos de data, rolagem) e a barra do navegador no celular seguem o tema ativo
     raiz.style.colorScheme = temaDoModo(modo);

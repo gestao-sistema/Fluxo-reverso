@@ -5,23 +5,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#e4e5e8" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Reverso" />
     <title>Reverso - Azime</title>
     <!-- Instrument Sans (interface) e Instrument Serif (assinaturas de marca): padrão visual AZIME -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
     <script>
+      // Seleciona a identidade da rota antes que o navegador leia os metadados de instalação.
+      (function () {
+        var caminho = window.location.pathname.toLowerCase();
+        var resultado = caminho.match(/^\/(?:login\/|admin\/)?(alinare|novitah)(?:\/|$)/);
+        var marca = resultado ? resultado[1] : 'azime';
+        var arquivos = {
+          azime: { manifesto: '/manifest-azime.webmanifest', svg: '/pwa/azime/app-icon.svg', ico: '/pwa/azime/favicon.ico', apple: '/pwa/azime/apple-touch-icon-180x180.png' },
+          alinare: { manifesto: '/manifest-alinare.webmanifest', svg: '/pwa/alinare/app-icon.svg', ico: '/pwa/alinare/favicon.ico', apple: '/pwa/alinare/apple-touch-icon-180x180.png' },
+          novitah: { manifesto: '/manifest-novitah.webmanifest', svg: '/pwa/novitah/app-icon.svg', ico: '/pwa/novitah/favicon.ico', apple: '/pwa/novitah/apple-touch-icon-180x180.png' }
+        };
+        var links = [
+          ['pwa-manifest', 'manifest', arquivos[marca].manifesto],
+          ['pwa-icon-svg', 'icon', arquivos[marca].svg],
+          ['pwa-icon-ico', 'icon', arquivos[marca].ico],
+          ['pwa-apple-icon', 'apple-touch-icon', arquivos[marca].apple]
+        ];
+        document.documentElement.dataset.brand = marca;
+        links.forEach(function (item) {
+          var link = document.createElement('link');
+          link.id = item[0];
+          link.rel = item[1];
+          link.href = item[2];
+          if (item[0] === 'pwa-icon-svg') link.type = 'image/svg+xml';
+          if (item[0] === 'pwa-icon-ico') link.type = 'image/x-icon';
+          document.head.appendChild(link);
+        });
+      })();
+
       // Modo claro/escuro antes do primeiro quadro (mesma regra de src/hooks/useModoCor.ts).
-      // A marca (data-brand) é definida por context/TemaContext.tsx assim que a rota e o perfil são conhecidos.
       try {
         var modo = localStorage.getItem('flowdesk.modo-cor');
         if (modo !== 'claro' && modo !== 'escuro') modo = matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro';
         var raiz = document.documentElement;
+        var cores = {
+          azime: { claro: '#e4e5e8', escuro: '#08080a' },
+          alinare: { claro: '#f0ebe4', escuro: '#0c0e1f' },
+          novitah: { claro: '#f2e8e2', escuro: '#a46f69' }
+        };
         raiz.dataset.modo = modo;
         raiz.dataset.theme = modo === 'claro' ? 'light' : 'dark';
         raiz.style.colorScheme = modo === 'claro' ? 'light' : 'dark';
-        // Barra do navegador no celular já no tom do ambiente AZIME (o TemaContext corrige ao montar)
-        if (modo === 'escuro') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#08080a');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', cores[raiz.dataset.brand][modo]);
       } catch (erro) {
         document.documentElement.dataset.modo = 'claro';
         document.documentElement.dataset.theme = 'light';

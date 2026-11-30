@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import type { ReactNode } from 'react';
 import BotaoModoCor from '../ui/BotaoModoCor';
+import PwaInstallButton from '../pwa/PwaInstallButton';
 import { Monograma, Wordmark } from './Marca';
 
 interface Props {
@@ -34,6 +35,7 @@ export default function EntradaLayout({ rotulo, children }: Props) {
       <section className="entry-panel glass-strong" aria-label={rotulo}>
         <div className="entry-topo">
           <Monograma marca="azime" />
+          <PwaInstallButton />
           <BotaoModoCor />
         </div>
         <div className="inner">{children}</div>

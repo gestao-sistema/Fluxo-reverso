@@ -8,6 +8,7 @@ import { homeDoUsuario } from './lib/perfil';
 import AdminLayout from './components/admin/AdminLayout';
 import Ambiente from './components/shell/Ambiente';
 import { TemaProvider } from './context/TemaContext';
+import { PwaProvider } from './context/PwaContext';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const AlinareLoginPage = lazy(() => import('./pages/ReversoLoginAlinare'));
@@ -69,6 +70,7 @@ export default function App() {
           error: { iconTheme: { primary: 'var(--danger)', secondary: 'var(--danger-soft)' } },
         }}
       />
+      <PwaProvider>
         <Suspense fallback={<div className="estado-carregando" role="status" aria-label="Carregando tela" />}>
         <Routes>
           <Route path="/login/azime" element={<LoginPage />} />
@@ -116,6 +118,7 @@ export default function App() {
           <Route path="*" element={<HomeRedirect />} />
         </Routes>
         </Suspense>
+      </PwaProvider>
       </TemaProvider>
       </AuthProvider>
     </BrowserRouter>
