@@ -22,7 +22,7 @@ import {
   telasOficiaisDe,
   type EscopoAprovacao,
 } from '../lib/acesso';
-import { DOMINIO_CONVITE, DOMINIOS_CONVITE_TEXTO, normalizarEmailCorporativo } from '../lib/emailCorporativo';
+import { DOMINIOS_CONVITE_TEXTO, normalizarEmailCorporativo } from '../lib/emailCorporativo';
 import PageHeading from '../components/ui/PageHeading';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import AprovadoresSetorConfig from '../components/admin/AprovadoresSetorConfig';
@@ -654,7 +654,7 @@ export default function UsuariosPage() {
                     type="email"
                     inputMode="email"
                     autoComplete="off"
-                    placeholder={`nome@${DOMINIO_CONVITE}`}
+                    placeholder="nome@alinare.com.br"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     className={inputCls}

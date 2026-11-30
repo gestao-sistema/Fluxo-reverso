@@ -1,56 +1,39 @@
-// ── Modo de cor: claro ou escuro ────────────────────────────────────────────
-// Sem escolha salva, segue o sistema (prefers-color-scheme). A escolha fica
-// neste navegador; todo componente que usa o hook se sincroniza pelo mesmo
-// evento. O index.html aplica o valor antes do primeiro quadro (sem piscar).
-// ─────────────────────────────────────────────────────────────────────────────
-import { useEffect, useState } from 'react';
+// Modo claro/escuro sincronizado entre o navegador e a conta autenticada.
+import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
+import { definirModoCor, EVENTO_MODO_COR, lerModoCor } from '../lib/preferenciaModoCor';
+import type { ModoCor } from '../types';
 
-export type ModoCor = 'claro' | 'escuro';
-
-const CHAVE = 'flowdesk.modo-cor';
-const EVENTO = 'flowdesk:modo-cor';
-const CONSULTA_SISTEMA = '(prefers-color-scheme: light)';
-
-function modoDoSistema(): ModoCor {
-  return window.matchMedia?.(CONSULTA_SISTEMA).matches ? 'claro' : 'escuro';
-}
-
-function escolhaSalva(): ModoCor | null {
-  try {
-    const valor = localStorage.getItem(CHAVE);
-    return valor === 'claro' || valor === 'escuro' ? valor : null;
-  } catch {
-    return null; // armazenamento bloqueado: vale o sistema
-  }
-}
-
-export function lerModoCor(): ModoCor {
-  return escolhaSalva() ?? modoDoSistema();
-}
-
-export function definirModoCor(modo: ModoCor): void {
-  try {
-    localStorage.setItem(CHAVE, modo);
-  } catch {
-    // Sem persistência: a escolha vale só nesta aba
-  }
-  window.dispatchEvent(new Event(EVENTO));
-}
+export type { ModoCor } from '../types';
 
 export function useModoCor(): [ModoCor, (modo: ModoCor) => void] {
+  const { user, isDemo, salvarPreferenciaModoCor } = useAuth();
   const [modo, setModo] = useState(lerModoCor);
 
   useEffect(() => {
-    const sincronizar = () => setModo(lerModoCor());
-    const sistema = window.matchMedia?.(CONSULTA_SISTEMA);
-    window.addEventListener(EVENTO, sincronizar);
-    // Sem escolha salva, acompanha a troca de tema do sistema
-    sistema?.addEventListener?.('change', sincronizar);
-    return () => {
-      window.removeEventListener(EVENTO, sincronizar);
-      sistema?.removeEventListener?.('change', sincronizar);
+    const sincronizar = (evento: Event) => {
+      const escolha = (evento as CustomEvent<ModoCor>).detail;
+      setModo(escolha === 'claro' || escolha === 'escuro' ? escolha : user?.modoCor ?? lerModoCor());
     };
-  }, []);
+    const aoTrocarSistema = () => setModo(user?.modoCor ?? lerModoCor());
+    const sistema = window.matchMedia?.('(prefers-color-scheme: light)');
+    window.addEventListener(EVENTO_MODO_COR, sincronizar);
+    sistema?.addEventListener?.('change', aoTrocarSistema);
+    return () => {
+      window.removeEventListener(EVENTO_MODO_COR, sincronizar);
+      sistema?.removeEventListener?.('change', aoTrocarSistema);
+    };
+  }, [user?.modoCor]);
 
-  return [modo, definirModoCor];
+  const definir = useCallback((novoModo: ModoCor) => {
+    definirModoCor(novoModo);
+    if (user && !isDemo) {
+      void salvarPreferenciaModoCor(novoModo).catch(() => {
+        toast.error('O tema continua salvo neste navegador, mas não foi sincronizado com sua conta.');
+      });
+    }
+  }, [user, isDemo, salvarPreferenciaModoCor]);
+
+  return [modo, definir];
 }

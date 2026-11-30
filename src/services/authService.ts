@@ -10,7 +10,7 @@
 
 import { supabase } from '../lib/supabase';
 import { LEGADO_PERFIL_TELAS, PERFIS_ACESSO } from '../types';
-import type { Usuario, UsuarioAutenticado, CreateUsuarioPayload, UpdateUsuarioPayload, Tela, PerfilAcesso, Empresa, ConvidarUsuarioPayload, ResultadoConvite } from '../types';
+import type { Usuario, UsuarioAutenticado, ModoCor, CreateUsuarioPayload, UpdateUsuarioPayload, Tela, PerfilAcesso, Empresa, ConvidarUsuarioPayload, ResultadoConvite } from '../types';
 import { demoAtivo } from '../demo/demoMode';
 import demoAuthService from '../demo/demoAuthService';
 
@@ -52,6 +52,8 @@ export interface IAuthService {
   definirSenhaDoConvite(usuarioId: string, senha: string): Promise<void>;
   /** Altera a própria senha (usuário logado). */
   alterarSenha(senhaAtual: string, novaSenha: string): Promise<void>;
+  /** Salva a preferência visual da própria conta, sem afetar permissões. */
+  salvarPreferenciaModoCor(modo: ModoCor): Promise<void>;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
@@ -111,6 +113,9 @@ function toSession(u: any): UsuarioAutenticado {
     telas: normalizarTelas(u.app_metadata),
     perfilAcesso: normalizarPerfilAcesso(u.app_metadata),
     empresasAcesso: normalizarEmpresasAcesso(u.app_metadata),
+    modoCor: u.user_metadata?.modo_cor === 'claro' || u.user_metadata?.modo_cor === 'escuro'
+      ? u.user_metadata.modo_cor
+      : undefined,
   } as UsuarioAutenticado;
 }
 
@@ -312,6 +317,18 @@ const supabaseAuthService: IAuthService = {
       if ((error as { code?: string }).code === 'weak_password') throw new AuthError('A senha é fraca demais. Use uma senha mais longa, com letras e números.');
       throw new AuthError('Não foi possível salvar a senha. Tente novamente.');
     }
+  },
+
+  async salvarPreferenciaModoCor(modo: ModoCor) {
+    const { data: atual, error: erroLeitura } = await supabase.auth.getUser();
+    if (erroLeitura || !atual.user) {
+      throw new AuthError('Não foi possível ler a conta para salvar a preferência de tema.');
+    }
+
+    const { error } = await supabase.auth.updateUser({
+      data: { ...(atual.user.user_metadata ?? {}), modo_cor: modo },
+    });
+    if (error) throw new AuthError('Não foi possível salvar a preferência de tema na conta.');
   },
 
   async alterarSenha(senhaAtual: string, novaSenha: string) {

@@ -432,7 +432,9 @@ export interface ResultadoConvite {
 }
 
 /** Usuário autenticado exposto pela sessão — nunca carrega senha. */
-export type UsuarioAutenticado = Usuario;
+export type ModoCor = 'claro' | 'escuro';
+
+export type UsuarioAutenticado = Usuario & { modoCor?: ModoCor };
 
 /** Escopo de aprovação de uma empresa: todos os setores ou setores específicos (nunca os dois, nunca vazio). */
 export interface EscopoAprovacaoUsuario {

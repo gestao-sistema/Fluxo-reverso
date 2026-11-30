@@ -2,8 +2,10 @@
 // Fonte única da sessão (Supabase Auth). Telas consomem via useAuth().
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import toast from 'react-hot-toast';
 import authService from '../services/authService';
-import type { UsuarioAutenticado } from '../types';
+import { definirModoCor, lerPreferenciaModoCor } from '../lib/preferenciaModoCor';
+import type { ModoCor, UsuarioAutenticado } from '../types';
 import { demoAtivo, encerrarDemo, iniciarDemo, selecionarUsuarioDemo, usuarioDemoAtual } from '../demo/demoMode';
 
 interface AuthContextValue {
@@ -16,6 +18,7 @@ interface AuthContextValue {
   login: (usuario: string, senha: string) => Promise<UsuarioAutenticado>;
   logout: () => Promise<void>;
   alterarSenha: (senhaAtual: string, novaSenha: string) => Promise<void>;
+  salvarPreferenciaModoCor: (modo: ModoCor) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -53,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UsuarioAutenticado | null>(() => demoAtivo() ? usuarioDemoAtual() : null);
   const [isLoading, setIsLoading] = useState(() => !demoAtivo());
   const sessaoExpiradaRef = useRef<string | null>(null);
+  const sincronizacaoModoCorRef = useRef<string | null>(null);
 
   // Restaura sessão (async via Supabase) e observa mudanças
   useEffect(() => {
@@ -80,6 +84,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsub();
     };
   }, [isDemo]);
+
+  // A preferência da conta tem prioridade. Preferências locais antigas são copiadas
+  // para a conta na primeira sessão, mantendo o modo que a pessoa já escolheu.
+  useEffect(() => {
+    if (!user || isDemo) {
+      sincronizacaoModoCorRef.current = null;
+      return;
+    }
+
+    if (user.modoCor === 'claro' || user.modoCor === 'escuro') {
+      sincronizacaoModoCorRef.current = user.id;
+      definirModoCor(user.modoCor);
+      return;
+    }
+
+    if (sincronizacaoModoCorRef.current === user.id) return;
+    sincronizacaoModoCorRef.current = user.id;
+    const preferenciaLocal = lerPreferenciaModoCor();
+    if (!preferenciaLocal) return;
+
+    let active = true;
+    void authService.salvarPreferenciaModoCor(preferenciaLocal).then(() => {
+      if (active) {
+        setUser((atual) => atual?.id === user.id ? { ...atual, modoCor: preferenciaLocal } : atual);
+      }
+    }).catch(() => {
+      if (sincronizacaoModoCorRef.current === user.id) sincronizacaoModoCorRef.current = null;
+      if (active) toast.error('O tema continua salvo neste navegador, mas não foi sincronizado com sua conta.');
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.modoCor, isDemo]);
 
   // O horário é compartilhado entre abas para que atividade em qualquer uma delas
   // mantenha a sessão ativa; ao voltar para uma aba suspensa, o prazo é reavaliado.
@@ -198,6 +236,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async alterarSenha(senhaAtual, novaSenha) {
         await authService.alterarSenha(senhaAtual, novaSenha);
+      },
+      async salvarPreferenciaModoCor(modo) {
+        if (!user || isDemo) return;
+        await authService.salvarPreferenciaModoCor(modo);
+        setUser((atual) => atual?.id === user.id ? { ...atual, modoCor: modo } : atual);
       },
     }),
     [user, isLoading, isDemo]
