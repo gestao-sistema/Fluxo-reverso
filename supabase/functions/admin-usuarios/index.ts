@@ -20,6 +20,7 @@ const corsHeaders = {
 import { ehAdmin, normalizarAcesso } from './acesso.ts';
 import { criarServicoConvite, ErroConvite, situacaoDoUsuario } from './convite.ts';
 import { enviarEmailSmtp } from '../_shared/smtp.ts';
+import { appBaseUrlParaAmbiente } from '../_shared/app-base-url.ts';
 import { fetchSemBearerDaChave, obterChaveSupabase } from '../_shared/supabase-keys.ts';
 
 const envSupabase = { get: (name: string) => Deno.env.get(name) ?? undefined };
@@ -188,6 +189,7 @@ serve(async (req: Request) => {
     if (action === 'invite' || action === 'resend-invite') {
       const env: Record<string, string | undefined> = {};
       for (const nome of ENV_CONVITE) env[nome] = Deno.env.get(nome) ?? undefined;
+      env.APP_BASE_URL = appBaseUrlParaAmbiente(env);
       const convites = criarServicoConvite({
         env,
         admin: supabaseAdmin as never,

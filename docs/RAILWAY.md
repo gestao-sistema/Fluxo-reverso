@@ -127,34 +127,34 @@ Motivo da ordem: as funções passam a aceitar o novo modelo antes do banco e do
 
 Nenhum banco, Redis, volume ou bucket é criado pelo Railway. Storage e banco continuam no Supabase.
 
-## 6. Ajustes após obter o domínio real
+## 6. Domínio canônico do aplicativo
 
-Substituir `<dominio-railway>` pelo domínio real (`https://...`), sem barra final.
+Domínio público do aplicativo: `https://reverso.azime.com.br`.
 
 | Onde | Ajuste | Motivo |
 |---|---|---|
-| Supabase Edge Function `admin-usuarios` e `comunicacao-etiqueta` (Secrets) | `APP_BASE_URL=https://<dominio-railway>` | Os links de convite e de recuperação apontam para `/definir-senha` no domínio do app. |
-| Supabase Edge Function `correios-rastreio` (Secrets) | `ALLOWED_ORIGINS=https://<dominio-railway>` | Autoriza a origem do frontend. Não usar `*`. |
-| Supabase → Authentication → URL Configuration: **Site URL** | `https://<dominio-railway>` | Base dos e-mails padrão do Supabase. Confirmar que nenhum outro ambiente depende do valor atual antes de trocar. |
-| Supabase → Authentication → URL Configuration: **Redirect URLs** | Adicionar `https://<dominio-railway>/**` (ou `.../definir-senha`). **Manter** as URLs de outros ambientes que ainda as usam. | O convite e a recuperação precisam estar na lista de redirecionamentos permitidos. |
+| Supabase Edge Function `admin-usuarios` e `comunicacao-etiqueta` (Secrets) | `APP_BASE_URL=https://reverso.azime.com.br` | Os links de convite e de recuperação apontam para `/definir-senha` no domínio do app. |
+| Supabase Edge Function `correios-rastreio` (Secrets) | `ALLOWED_ORIGINS=https://reverso.azime.com.br` | Autoriza a origem do frontend. Não usar `*`. |
+| Supabase → Authentication → URL Configuration: **Site URL** | `https://reverso.azime.com.br` | Base dos e-mails padrão do Supabase. Confirmar que nenhum outro ambiente depende do valor atual antes de trocar. |
+| Supabase → Authentication → URL Configuration: **Redirect URLs** | Adicionar `https://reverso.azime.com.br/**` (ou `.../definir-senha`). **Manter** as URLs de outros ambientes que ainda as usam. | O convite e a recuperação precisam estar na lista de redirecionamentos permitidos. |
 | Supabase → Authentication → Providers / SMTP | Nenhuma alteração de provedor sem decisão | O envio de convite é feito pela função `admin-usuarios` (SMTP direto), não pelo e-mail nativo do Supabase. |
-| Power Automate (fluxo de convite e de etiqueta) | Conferir que o link gerado aponta para o domínio novo | O fluxo recebe o link pronto da função. Não foi exportado nem comparado neste trabalho. |
+| Power Automate (fluxo de etiqueta) | `AppBaseUrl=https://reverso.azime.com.br` | Deve coincidir com `APP_BASE_URL` usado pelo worker. |
 
 Depois de alterar Secrets, confirmar a mudança com uma chamada de teste à função (sem enviar e-mail real). Não há redeploy de frontend para essas variáveis, porque elas não são embutidas no bundle.
 
 ## 7. Verificações após o deploy
 
-Substituir `<dominio-railway>`.
+Use `https://reverso.azime.com.br` nas verificações abaixo.
 
 **Automáticas (sem dados sensíveis):**
 
 ```bash
-curl -sS -o /dev/null -w "%{http_code} %{content_type}\n" https://<dominio-railway>/healthz     # 200 text/plain
-curl -sS -o /dev/null -w "%{http_code} %{content_type}\n" https://<dominio-railway>/             # 200 text/html
-curl -sS -o /dev/null -w "%{http_code}\n" https://<dominio-railway>/admin/alinare               # 200 (fallback SPA)
-curl -sS -o /dev/null -w "%{http_code}\n" https://<dominio-railway>/assets/inexistente.js       # 404 (não index.html)
-curl -sS -o /dev/null -w "%{http_code}\n" https://<dominio-railway>/api/qualquer                # 404
-curl -sSI https://<dominio-railway>/                                                              # Cache-Control: no-cache
+curl -sS -o /dev/null -w "%{http_code} %{content_type}\n" https://reverso.azime.com.br/healthz     # 200 text/plain
+curl -sS -o /dev/null -w "%{http_code} %{content_type}\n" https://reverso.azime.com.br/             # 200 text/html
+curl -sS -o /dev/null -w "%{http_code}\n" https://reverso.azime.com.br/admin/alinare               # 200 (fallback SPA)
+curl -sS -o /dev/null -w "%{http_code}\n" https://reverso.azime.com.br/assets/inexistente.js       # 404 (não index.html)
+curl -sS -o /dev/null -w "%{http_code}\n" https://reverso.azime.com.br/api/qualquer                # 404
+curl -sSI https://reverso.azime.com.br/                                                              # Cache-Control: no-cache
 ```
 
 Para um JS real com hash (ver `dist/assets/` do build): `Content-Type: application/javascript` e `Cache-Control: public, max-age=31536000, immutable`.
@@ -162,7 +162,7 @@ Para um JS real com hash (ver `dist/assets/` do build): `Content-Type: applicati
 Worker do pdf.js (leitura do rastreio e "Abrir PDF"); o nome com hash está em `dist/assets/pdf.worker.min-*.mjs`:
 
 ```bash
-curl -sSI https://<dominio-railway>/assets/pdf.worker.min-<hash>.mjs | grep -i content-type   # text/javascript (nunca application/octet-stream)
+curl -sSI https://reverso.azime.com.br/assets/pdf.worker.min-<hash>.mjs | grep -i content-type   # text/javascript (nunca application/octet-stream)
 ```
 
 Até 12/11/2026 o `nginx.conf` não mapeava `.mjs`: o `mime.types` padrão do Nginx só conhece `.js`, o arquivo saía como `application/octet-stream` com `nosniff` e o navegador recusava o module worker ("Expected a JavaScript-or-Wasm module script…"). Efeito: o código de rastreio deixava de ser lido do PDF e o visualizador não abria a etiqueta. Corrigido com `location ~* \.mjs$ { types { } default_type text/javascript; }` dentro de `/assets/` e fora dele (reproduzido e validado com o Nginx 1.28 oficial e o Edge; detalhes em [`correcoes-producao-20261112.md`](./correcoes-producao-20261112.md)).

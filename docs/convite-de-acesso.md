@@ -43,7 +43,7 @@ Segundo a documentação do Supabase, provedores que fazem `GET` automático em 
 ## Segurança do link
 
 - O link é gerado **só no backend** (`service_role` nunca no navegador) e **não** é devolvido ao administrador, **nem gravado** (`convites_acesso` não tem coluna para link ou token), nem registrado em log ou auditoria; os testes verificam isso.
-- A origem do link vem **só** de `APP_BASE_URL` (HTTPS; `http://localhost` em desenvolvimento). O navegador não influencia o destino.
+- A origem do link vem da configuração do servidor: `https://reverso.azime.com.br` em produção. Se uma Edge Function hospedada ainda receber `APP_BASE_URL` local, ela usa o domínio público; a pilha local continua usando `http://localhost:5173`. O navegador não influencia o destino.
 - Nenhuma senha passa pelo transporte SMTP. Nenhum token de autenticação próprio é criado.
 - O transporte recebe o link inevitavelmente para compor o e-mail, mas não o registra. O SMTP não é logado em modo debug; resultados e logs não incluem token, corpo nem credenciais.
 - A senha só é aplicada à **sessão aberta por aquele convite** (conferida no servidor com `getUser`). O convite válido **substitui** a sessão deste navegador pela da pessoa convidada (o SDK troca a sessão local só quando o token é válido; um link inválido não derruba a sessão existente), e a senha só é aplicada a essa sessão. Um e-mail na URL não autoriza nada.
@@ -101,15 +101,15 @@ A situação na lista de usuários: **Convite pendente · estado**, **Convite ac
 
 Authentication → URL Configuration:
 
-- **Site URL:** a origem do aplicativo (hoje `http://localhost:5173`).
-- **Redirect URLs:** adicionar `http://localhost:5173/definir-senha` e, na publicação, `https://<origem-publicada>/definir-senha`. O backend passa esse `redirectTo` (fixo, montado a partir de `APP_BASE_URL`) ao `generateLink`; o fluxo atual **não usa** o link direto do Supabase, então a lista serve de reserva e de coerência.
+- **Site URL:** `https://reverso.azime.com.br` no projeto de produção. A configuração da pilha local do Supabase permanece `http://localhost:5173`.
+- **Redirect URLs:** adicionar `https://reverso.azime.com.br/definir-senha` no projeto de produção. Manter o redirect local apenas para desenvolvimento. O backend passa esse `redirectTo` ao `generateLink`; o fluxo atual **não usa** o link direto do Supabase, mas a allowlist deve continuar coerente.
 - **Email OTP Expiration:** conferir (seção acima).
 - **Signups públicos:** manter **desabilitados** (Authentication → Sign In / Providers → "Allow new users to sign up" **desligado**). Os convites não dependem deles: a conta é criada pela API administrativa. Em 28/10/2026 o projeto `ymrrguubkqbxndhoxhor` foi atualizado via Management API de configuração do Supabase para `disable_signup: true`; `GET /auth/v1/settings` confirmou o valor. `mailer_autoconfirm: false`. O login de contas existentes permanece disponível.
 - **Validade do link de definição de senha** (`recovery`): é a mesma configuração **Email OTP Expiration** do convite.
 - **Secure password change** (exigir reautenticação para trocar a senha): se ligado, a definição da senha por sessão com mais de 24 h falha; o administrador reenvia um link novo. Conferir o valor.
 - **Política de senha** do projeto (tamanho mínimo, caracteres exigidos, senhas vazadas): vale por cima do mínimo de 8 da tela; a tela traduz "senha fraca".
 
-Trocar para a URL publicada = alterar o segredo `APP_BASE_URL`. Não há origem fixa no código.
+O segredo de produção `APP_BASE_URL` deve ser `https://reverso.azime.com.br`. O runtime também corrige um valor local antigo quando identifica que está conectado a um projeto Supabase hospedado.
 
 **Teste local:** o link só abre no computador em que o aplicativo está rodando (`http://localhost:5173`). Para outras pessoas abrirem, publique o aplicativo e troque a origem.
 
@@ -141,7 +141,7 @@ Projeto vinculado ao repositório: `supabase/.temp/project-ref` — o `.env` do 
 
 Aplicar **só** `20261028110000` não basta: sem `20261028100000` a função nova falha ao gravar o escopo de aprovação; sem `20261028120000` a página não retoma a senha e o reenvio para "senha não definida" é recusado; sem `20261028130000` o banco ainda não bloqueia operações para a sessão pendente. Repita o passo 0.1 e confirme **nenhuma linha `FALTA`** antes de seguir.
 
-**2. Configuração do Supabase Auth** (painel; nada no código): desligar o cadastro público; Site URL e Redirect URLs (`http://localhost:5173/definir-senha` e, na publicação, `https://<origem-publicada>/definir-senha`); conferir **Email OTP Expiration**, **Secure password change** e a política de senha (seção "Configuração no Supabase").
+**2. Configuração do Supabase Auth** (painel; nada no código): desligar o cadastro público; definir Site URL = `https://reverso.azime.com.br` e Redirect URL = `https://reverso.azime.com.br/definir-senha`; manter `http://localhost:5173/definir-senha` apenas em desenvolvimento; conferir **Email OTP Expiration**, **Secure password change** e a política de senha (seção "Configuração no Supabase").
 
 **3. Publicar `admin-usuarios`**: `supabase functions deploy admin-usuarios --project-ref <ref>`. Só **depois** do passo 1 completo: a versão nova chama RPCs que só existem após as migrations. A ação legada `create` continua funcionando. Sem nenhum segredo de convite, a função **salva o cadastro e não envia nada** (estado "preparado").
 

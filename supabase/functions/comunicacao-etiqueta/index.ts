@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.3';
 import { criarWorker } from './worker.ts';
+import { appBaseUrlParaAmbiente } from '../_shared/app-base-url.ts';
 import { fetchSemBearerDaChave, obterChaveSupabase } from '../_shared/supabase-keys.ts';
 
 // Ponto de entrada da Edge Function de notificações dos pedidos (Power Automate: Outlook e Teams).
@@ -13,6 +14,7 @@ const ENV_NAMES = [
 
 const env: Record<string, string | undefined> = {};
 for (const nome of ENV_NAMES) env[nome] = Deno.env.get(nome) ?? undefined;
+env.APP_BASE_URL = appBaseUrlParaAmbiente(env);
 env.SUPABASE_SECRET_KEY = obterChaveSupabase({ get: (name: string) => env[name] }, 'secret') ?? '';
 
 const tratar = criarWorker({

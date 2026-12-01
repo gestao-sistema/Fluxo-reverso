@@ -15,7 +15,7 @@ SMTP_SECURE=false
 SMTP_USER=nao-responda@azime.com.br
 SMTP_FROM=Chamados Azime <nao-responda@azime.com.br>
 SMTP_PASS=<secret armazenado com segurança>
-APP_BASE_URL=http://localhost:5173
+APP_BASE_URL=https://reverso.azime.com.br
 CONVITE_TRANSPORTE=simulado
 ```
 
