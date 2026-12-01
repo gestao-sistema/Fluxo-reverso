@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONSULTA_CELULAR, useMediaQuery } from '../hooks/useMediaQuery';
 import toast from 'react-hot-toast';
-import { Loader2, Plus, Pencil, Trash2, X, UserPlus, Send } from 'lucide-react';
+import { Loader2, Plus, Pencil, Trash2, X, UserPlus, Send, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import authService from '../services/authService';
 import apiService, { type ConfigAprovadoresReversa } from '../services/apiService';
 import { useAuth } from '../context/AuthContext';
@@ -26,8 +26,7 @@ import { DOMINIOS_CONVITE_TEXTO, normalizarEmailCorporativo } from '../lib/email
 import PageHeading from '../components/ui/PageHeading';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import AprovadoresSetorConfig from '../components/admin/AprovadoresSetorConfig';
-import { ShieldCheck } from 'lucide-react';
-import type { Usuario, Tela, UpdateUsuarioPayload, PerfilAcesso, Empresa, ResultadoConvite } from '../types';
+import type { Usuario, Tela, CreateUsuarioPayload, UpdateUsuarioPayload, PerfilAcesso, Empresa, ResultadoConvite } from '../types';
 
 type ModoAprovacao = 'todos' | 'setores' | null;
 type RascunhoAprovacao = { modo: ModoAprovacao; setores: string[] };
@@ -39,6 +38,8 @@ type FormState = {
   usuario: string;
   /** Cadastro por convite: e-mail corporativo (só em novo usuário). */
   email: string;
+  /** Conta sem convite de e-mail: acesso com senha provisória que será trocada no primeiro login. */
+  semOutlook: boolean;
   senha: string;
   confirmarSenha: string;
   /** Telas oficiais marcadas (cada uma concede as operações próprias dela). */
@@ -58,10 +59,26 @@ const SEM_APROVACAO: RascunhosAprovacao = {
 };
 
 const VAZIO: FormState = {
-  nome: '', usuario: '', email: '', senha: '', confirmarSenha: '', telas: [], legadas: [],
+  nome: '', usuario: '', email: '', semOutlook: false, senha: '', confirmarSenha: '', telas: [], legadas: [],
   // Nenhuma empresa é presumida: o administrador escolhe.
   perfilAcesso: 'solicitante', empresasAcesso: [], aprovacao: SEM_APROVACAO,
 };
+
+function gerarSenhaTemporaria(): string {
+  const grupos = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%&*'];
+  const alfabeto = grupos.join('');
+  const bytes = crypto.getRandomValues(new Uint32Array(18));
+  const senha = grupos.map((grupo, indice) => grupo[bytes[indice] % grupo.length]);
+  for (let indice = grupos.length; indice < 18; indice += 1) {
+    senha.push(alfabeto[bytes[indice] % alfabeto.length]);
+  }
+  const ordem = crypto.getRandomValues(new Uint32Array(senha.length));
+  for (let indice = senha.length - 1; indice > 0; indice -= 1) {
+    const destino = ordem[indice] % (indice + 1);
+    [senha[indice], senha[destino]] = [senha[destino], senha[indice]];
+  }
+  return senha.join('');
+}
 
 /** Perfis prontos (cada um tem regra fixa) e o personalizado (telas marcadas uma a uma). */
 const OPCOES_PERFIL: Array<{ valor: PerfilAcesso; rotulo: string }> = [
@@ -114,6 +131,7 @@ export default function UsuariosPage() {
   const [salvando, setSalvando] = useState(false);
   const [abrirForm, setAbrirForm] = useState(false);
   const [form, setForm] = useState<FormState>(VAZIO);
+  const [credencialInicial, setCredencialInicial] = useState<{ nome: string; login: string; senha: string } | null>(null);
   const [pendencias, setPendencias] = useState<string[]>([]);
   const [telasOriginais, setTelasOriginais] = useState<string[]>([]);
   const [modoEdicao, setModoEdicao] = useState(false);
@@ -164,6 +182,7 @@ export default function UsuariosPage() {
   ])) as Record<string, string[]>, [lista, configAprovadores]);
 
   const abrirNovo = () => {
+    setCredencialInicial(null);
     setForm(VAZIO);
     setPendencias([]);
     setTelasOriginais([]);
@@ -171,10 +190,20 @@ export default function UsuariosPage() {
     setAbrirForm(true);
   };
 
+  const alternarCadastroSemOutlook = (semOutlook: boolean) => {
+    setForm((prev) => ({
+      ...prev,
+      semOutlook,
+      usuario: semOutlook ? prev.email.trim().toLowerCase() : '',
+      senha: semOutlook ? gerarSenhaTemporaria() : '',
+      confirmarSenha: '',
+    }));
+  };
+
   const abrirEditar = (u: Usuario) => {
     const escopo = escopoDoUsuario(configAprovadores, u.id) ?? [];
     setForm({
-      id: u.id, nome: u.nome, usuario: u.usuario, email: '', senha: '', confirmarSenha: '',
+      id: u.id, nome: u.nome, usuario: u.usuario, email: '', semOutlook: false, senha: '', confirmarSenha: '',
       telas: telasOficiaisDe(u.telas ?? []), legadas: telasLegadasDe(u.telas ?? []),
       perfilAcesso: u.perfilAcesso ?? 'personalizado',
       empresasAcesso: u.empresasAcesso ?? [], aprovacao: rascunhosDoEscopo(escopo), protegido: u.protegido,
@@ -325,7 +354,21 @@ export default function UsuariosPage() {
       toast.error('Informe o login do usuário.');
       return;
     }
-    if (!modoEdicao) {
+    if (!modoEdicao && form.semOutlook) {
+      const login = form.usuario.trim();
+      if (!login) {
+        toast.error('Informe o login da pessoa.');
+        return;
+      }
+      if (login.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) {
+        toast.error('Informe um e-mail válido ou use um nome de usuário sem @.');
+        return;
+      }
+      if (!login.includes('@') && (!/^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/i.test(login) || login.includes('..'))) {
+        toast.error('O usuário pode ter letras, números, ponto, hífen, sublinhado ou +.');
+        return;
+      }
+    } else if (!modoEdicao) {
       try {
         normalizarEmailCorporativo(form.email);
       } catch (err) {
@@ -339,12 +382,16 @@ export default function UsuariosPage() {
     }
 
     // Verificação dupla para senhas
-    if (form.senha && form.senha !== form.confirmarSenha) {
+    if (modoEdicao && form.senha && form.senha !== form.confirmarSenha) {
       toast.error('As senhas não conferem.');
       return;
     }
-    if (form.senha && form.senha.length < 6) {
-      toast.error('A senha deve ter pelo menos 6 caracteres.');
+    if (!modoEdicao && form.semOutlook && !form.senha) {
+      toast.error('Gere uma senha provisória para continuar.');
+      return;
+    }
+    if (form.senha && form.senha.length < (form.semOutlook ? 8 : 6)) {
+      toast.error(`A senha deve ter pelo menos ${form.semOutlook ? 8 : 6} caracteres.`);
       return;
     }
 
@@ -359,6 +406,21 @@ export default function UsuariosPage() {
         if (form.senha) payload.senha = form.senha;
         await authService.atualizarUsuario(form.id, payload);
         toast.success('Usuário atualizado.');
+      } else if (form.semOutlook) {
+        const login = form.usuario.trim();
+        const payload: CreateUsuarioPayload = {
+          nome: form.nome.trim(),
+          usuario: login,
+          senha: form.senha,
+          telas: (acesso.telas ?? []) as Tela[],
+          perfilAcesso: form.perfilAcesso,
+          empresasAcesso: acesso.empresasAcesso ?? [],
+          aprovacao: acesso.aprovacao,
+          exigirTrocaSenhaPrimeiroAcesso: true,
+        };
+        await authService.criarUsuario(payload);
+        setCredencialInicial({ nome: form.nome.trim(), login, senha: form.senha });
+        toast.success('Acesso criado. A pessoa deverá trocar a senha no primeiro login.');
       } else {
         const resultado = await convidar(false);
         if (resultado.estado === 'falhou') {
@@ -447,6 +509,16 @@ export default function UsuariosPage() {
     }
   };
 
+  const copiarSenhaInicial = async () => {
+    if (!credencialInicial) return;
+    try {
+      await navigator.clipboard.writeText(credencialInicial.senha);
+      toast.success('Senha provisória copiada.');
+    } catch {
+      toast.error('Não foi possível copiar a senha. Selecione e copie o valor exibido.');
+    }
+  };
+
   const inputCls =
     'h-10 w-full px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 ' +
     'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors';
@@ -507,6 +579,14 @@ export default function UsuariosPage() {
             title="O convite foi aberto, mas a senha não foi definida. Use Reenviar para enviar um link de definição de senha."
           >
             Convite aceito · senha não definida
+          </span>
+        )}
+        {u.situacao === 'troca_senha_pendente' && (
+          <span
+            className="badge badge-warn"
+            title="A senha provisória será substituída quando a pessoa entrar pela primeira vez."
+          >
+            Troca de senha pendente
           </span>
         )}
         {(pendenciasPorUsuario[u.id]?.length ?? 0) > 0 && (
@@ -646,7 +726,20 @@ export default function UsuariosPage() {
                 <label htmlFor="u-nome" className="text-xs font-medium text-slate-500 mb-1">Nome</label>
                 <input id="u-nome" type="text" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} className={inputCls} required />
               </div>
-              {!modoEdicao ? (
+              {!modoEdicao && (
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={form.semOutlook}
+                    onChange={(e) => alternarCadastroSemOutlook(e.target.checked)}
+                    className={checkboxCls}
+                    aria-label="Cadastrar sem enviar convite por e-mail"
+                  />
+                  <span>Não tem Outlook para receber o convite por e-mail</span>
+                </label>
+              )}
+
+              {!modoEdicao && !form.semOutlook && (
                 <div className="flex flex-col">
                   <label htmlFor="u-email" className="text-xs font-medium text-slate-500 mb-1">E-mail corporativo</label>
                   <input
@@ -664,41 +757,77 @@ export default function UsuariosPage() {
                     A pessoa recebe um convite por e-mail e define a própria senha do Reverso (independente da senha Microsoft). Somente endereços {DOMINIOS_CONVITE_TEXTO}.
                   </p>
                 </div>
-              ) : (<>
-              <div className="flex flex-col">
-                <label htmlFor="u-login" className="text-xs font-medium text-slate-500 mb-1">Login</label>
-                <input
-                  id="u-login"
-                  type="text"
-                  value={form.usuario}
-                  onChange={(e) => setForm({ ...form, usuario: e.target.value })}
-                  className={inputCls + (isAdminDefault ? ' bg-slate-50 text-slate-500' : '')}
-                  required
-                  readOnly={isAdminDefault}
-                />
-              </div>
-              <div className="flex flex-col">
-                <label htmlFor="u-senha" className="text-xs font-medium text-slate-500 mb-1">
-                  {modoEdicao ? 'Nova senha (deixe vazio para manter)' : 'Senha'}
-                </label>
-                <input id="u-senha" type="password" value={form.senha} onChange={(e) => setForm({ ...form, senha: e.target.value })} className={inputCls} required={!modoEdicao} minLength={modoEdicao ? undefined : 6} />
-              </div>
-              {form.senha && (
+              )}
+
+              {!modoEdicao && form.semOutlook && (
+                <>
+                  <div className="flex flex-col">
+                    <label htmlFor="u-login-inicial" className="text-xs font-medium text-slate-500 mb-1">Login (e-mail ou usuário)</label>
+                    <input
+                      id="u-login-inicial"
+                      type="text"
+                      autoComplete="off"
+                      placeholder="vendedora ou nome@empresa.com"
+                      value={form.usuario}
+                      onChange={(e) => setForm({ ...form, usuario: e.target.value })}
+                      className={inputCls}
+                      required
+                    />
+                    <p className="mt-1 text-xs text-slate-500">
+                      Sem @, o login usa o identificador interno do Reverso. Nenhum convite será enviado.
+                    </p>
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="u-senha-inicial" className="text-xs font-medium text-slate-500 mb-1">Senha provisória</label>
+                    <div className="flex gap-2">
+                      <input id="u-senha-inicial" type="text" value={form.senha} readOnly className={inputCls} required minLength={8} autoComplete="off" />
+                      <button
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, senha: gerarSenhaTemporaria() }))}
+                        className="h-10 shrink-0 px-3 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                        aria-label="Gerar outra senha provisória"
+                        title="Gerar outra senha provisória"
+                      >
+                        <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">A senha é individual e será trocada no primeiro login.</p>
+                  </div>
+                </>
+              )}
+
+              {modoEdicao && (<>
                 <div className="flex flex-col">
-                  <label htmlFor="u-confirmar-senha" className="text-xs font-medium text-slate-500 mb-1">
-                    Confirmar senha
-                  </label>
+                  <label htmlFor="u-login" className="text-xs font-medium text-slate-500 mb-1">Login</label>
                   <input
-                    id="u-confirmar-senha"
-                    type="password"
-                    value={form.confirmarSenha}
-                    onChange={(e) => setForm({ ...form, confirmarSenha: e.target.value })}
-                    className={inputCls}
+                    id="u-login"
+                    type="text"
+                    value={form.usuario}
+                    onChange={(e) => setForm({ ...form, usuario: e.target.value })}
+                    className={inputCls + (isAdminDefault ? ' bg-slate-50 text-slate-500' : '')}
                     required
-                    minLength={6}
+                    readOnly={isAdminDefault}
                   />
                 </div>
-              )}
+                <div className="flex flex-col">
+                  <label htmlFor="u-senha" className="text-xs font-medium text-slate-500 mb-1">Nova senha (deixe vazio para manter)</label>
+                  <input id="u-senha" type="password" value={form.senha} onChange={(e) => setForm({ ...form, senha: e.target.value })} className={inputCls} autoComplete="new-password" />
+                </div>
+                {form.senha && (
+                  <div className="flex flex-col">
+                    <label htmlFor="u-confirmar-senha" className="text-xs font-medium text-slate-500 mb-1">Confirmar senha</label>
+                    <input
+                      id="u-confirmar-senha"
+                      type="password"
+                      value={form.confirmarSenha}
+                      onChange={(e) => setForm({ ...form, confirmarSenha: e.target.value })}
+                      className={inputCls}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                    />
+                  </div>
+                )}
               </>)}
 
               {/* Perfil de acesso: perfis prontos ou personalizado (telas marcadas uma a uma) */}
@@ -867,15 +996,67 @@ export default function UsuariosPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={salvando || !!erroAcesso}
+                  disabled={salvando || !!erroAcesso || (!modoEdicao && form.semOutlook && !form.senha)}
                   className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {salvando && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {modoEdicao ? 'Salvar' : 'Salvar e enviar convite'}
+                  {modoEdicao ? 'Salvar' : form.semOutlook ? 'Criar acesso' : 'Salvar e enviar convite'}
                 </button>
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {credencialInicial && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="credencial-inicial-titulo"
+            className="w-full max-w-md rounded-2xl bg-white shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+              <div>
+                <h2 id="credencial-inicial-titulo" className="text-lg font-semibold text-slate-900">Acesso criado</h2>
+                <p className="mt-1 text-sm text-slate-500">Entregue estes dados à pessoa por um canal seguro.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCredencialInicial(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+                aria-label="Fechar dados de acesso"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4 px-6 py-5">
+              <p className="text-sm text-slate-700">{credencialInicial.nome} deverá criar uma senha própria no primeiro login.</p>
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-slate-500">Login</p>
+                <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900">{credencialInicial.login}</p>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-slate-500">Senha provisória</p>
+                <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900">{credencialInicial.senha}</p>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void copiarSenhaInicial()}
+                  className="h-10 px-4 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors flex items-center gap-2 cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" aria-hidden="true" /> Copiar senha
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCredencialInicial(null)}
+                  className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  Concluir
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
       )}
       <ConfirmDialog

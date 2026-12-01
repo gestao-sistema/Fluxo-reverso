@@ -52,7 +52,7 @@ export default function ProtectedRoute({ telas, children }: ProtectedRouteProps)
     return <Navigate to={loginPath} replace state={{ from: location }} />;
   }
 
-  // A conta de convite sem senha pode apenas concluir o convite ou sair.
+  // Uma conta com senha pendente pode apenas concluir essa etapa ou sair.
   // O banco também aplica esta regra nas permissões usadas por RLS e RPCs.
   if (!isDemo && estadoConvite.usuarioId !== user.id) {
     return (
@@ -67,7 +67,7 @@ export default function ProtectedRoute({ telas, children }: ProtectedRouteProps)
   if (!isDemo && estadoConvite.estado === 'erro') {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-100 p-6">
-        <p role="alert">Não foi possível confirmar o estado do convite. Tente novamente ou saia da sessão.</p>
+        <p role="alert">Não foi possível confirmar se a senha está pendente. Tente novamente ou saia da sessão.</p>
         <button type="button" className="login-submit" onClick={() => void logout()}>Sair</button>
       </main>
     );

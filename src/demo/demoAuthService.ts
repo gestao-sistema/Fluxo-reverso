@@ -25,7 +25,7 @@ const demoAuthService = {
     return demoDados.usuarios().sort((a, b) => a.nome.localeCompare(b.nome));
   },
   async criarUsuario(data: CreateUsuarioPayload): Promise<Usuario> {
-    const { senha: _senha, aprovacao, ...usuario } = data;
+    const { senha: _senha, aprovacao, exigirTrocaSenhaPrimeiroAcesso, ...usuario } = data;
     // Valida o cadastro inteiro antes de criar, como a Edge Function admin-usuarios.
     const acesso = normalizarAcesso({
       perfilAcesso: data.perfilAcesso, empresasAcesso: data.empresasAcesso, telas: data.telas, aprovacao,
@@ -36,6 +36,7 @@ const demoAuthService = {
       perfilAcesso: acesso.perfilAcesso as Usuario['perfilAcesso'],
       empresasAcesso: acesso.empresasAcesso as Usuario['empresasAcesso'],
       telas: acesso.telas as Usuario['telas'],
+      situacao: exigirTrocaSenhaPrimeiroAcesso ? 'troca_senha_pendente' : 'ativo',
     };
     demoDados.salvarUsuarios([criado, ...demoDados.usuarios()]);
     gravarEscopoDeAprovacao(criado.id, acesso.aprovacao as EscopoAprovacaoUsuario[]);

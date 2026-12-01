@@ -76,7 +76,7 @@ export default function App() {
           <Route path="/login/azime" element={<LoginPage />} />
           <Route path="/login/alinare" element={<AlinareLoginPage />} />
           <Route path="/login/novitah" element={<NovitahLoginPage />} />
-          {/* Pública de propósito: a pessoa convidada ainda não tem senha. O convite é verificado no servidor. */}
+          {/* Pública para convites por e-mail; sessões com senha provisória também retomam por esta rota. */}
           <Route path="/definir-senha" element={<DefinirSenhaPage />} />
           <Route path="/sem-acesso" element={<ProtectedRoute><SemAcessoPage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>

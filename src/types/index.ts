@@ -391,13 +391,13 @@ export interface Usuario {
   perfilAcesso?: PerfilAcesso;
   /** Empresas liberadas no cadastro para Aprovações e Emissão de etiquetas. Nunca presumidas: vazio = nenhuma. O mestre tem as duas. */
   empresasAcesso?: Empresa[];
-  /** Situação da conta (vem da listagem): ativa, aguardando a pessoa aceitar o convite ou convite aceito sem senha. */
+  /** Situação da conta: ativa, convite pendente, senha não definida ou troca da senha provisória pendente. */
   situacao?: SituacaoUsuario;
   /** Acompanhamento do convite (sem link nem token). */
   convite?: ConviteUsuario | null;
 }
 
-export type SituacaoUsuario = 'ativo' | 'convite_pendente' | 'senha_nao_definida';
+export type SituacaoUsuario = 'ativo' | 'convite_pendente' | 'senha_nao_definida' | 'troca_senha_pendente';
 
 export type EstadoConvite =
   | 'preparado' | 'envio_em_andamento' | 'enviado' | 'smtp_aceito' | 'falhou' | 'resultado_indeterminado' | 'rejeitado';
@@ -444,7 +444,11 @@ export interface EscopoAprovacaoUsuario {
 }
 
 /** Payload para criação de usuário */
-export type CreateUsuarioPayload = Omit<Usuario, 'id'> & { senha?: string; aprovacao?: EscopoAprovacaoUsuario[] };
+export type CreateUsuarioPayload = Omit<Usuario, 'id'> & {
+  senha?: string;
+  aprovacao?: EscopoAprovacaoUsuario[];
+  exigirTrocaSenhaPrimeiroAcesso?: boolean;
+};
 
 /** Payload para atualização de usuário */
 export type UpdateUsuarioPayload = Partial<Usuario> & { senha?: string; aprovacao?: EscopoAprovacaoUsuario[] };

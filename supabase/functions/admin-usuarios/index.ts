@@ -60,17 +60,51 @@ serve(async (req: Request) => {
     const { data: { user: caller }, error: callerError } = await supabaseClient.auth.getUser();
     if (callerError || !caller) throw new Error('Acesso negado: token inválido.');
 
-    // Não confiar apenas no app_metadata do JWT: uma conta que aceitou o convite
-    // ainda pode ter telas administrativas, mas precisa definir a própria senha antes.
+    const { action, payload } = await req.json();
+
+    // Não confiar apenas no app_metadata do JWT: uma conta com convite pendente ou
+    // senha temporária precisa concluir a definição da própria senha antes.
     const { data: senhaPendente, error: erroSenhaPendente } = await supabaseClient.rpc('convite_senha_pendente');
     if (erroSenhaPendente || typeof senhaPendente !== 'boolean') {
-      throw new ErroConvite('Não foi possível confirmar se a senha do convite já foi definida.', 503, 'estado_convite_indisponivel');
-    }
-    if (senhaPendente) {
-      throw new ErroConvite('Defina a senha do convite antes de usar a administração de usuários.', 403, 'senha_pendente');
+      throw new ErroConvite('Não foi possível confirmar o estado da senha pendente.', 503, 'estado_convite_indisponivel');
     }
 
-    const { action, payload } = await req.json();
+    // Esta ação só altera a senha do usuário autenticado. A nova senha e a remoção
+    // do marcador são gravadas juntas pelo servidor; o cliente não pode retirar o bloqueio.
+    if (action === 'complete-password') {
+      if (!senhaPendente) {
+        throw new ErroConvite('Não há uma troca de senha pendente nesta conta.', 403, 'senha_nao_pendente');
+      }
+      if (typeof payload?.senha !== 'string' || payload.senha.length < 8) {
+        throw new ErroConvite('A senha deve ter pelo menos 8 caracteres.', 422, 'senha_fraca');
+      }
+
+      const supabaseAdmin = createClient(
+        Deno.env.get('SUPABASE_URL') ?? '',
+        SUPABASE_SECRET_KEY,
+        { global: { fetch: fetchSemBearerDaChave(SUPABASE_SECRET_KEY) }, auth: { autoRefreshToken: false, persistSession: false } }
+      );
+      const { data: alvoAtual, error: alvoError } = await supabaseAdmin.auth.admin.getUserById(caller.id);
+      if (alvoError) throw alvoError;
+      const usuarioAtual = alvoAtual.user;
+      if (!usuarioAtual || usuarioAtual.app_metadata?.exigir_troca_senha !== true) {
+        throw new ErroConvite('Esta conta não usa senha temporária.', 403, 'senha_temporaria_invalida');
+      }
+
+      const appMetadata = { ...(usuarioAtual.app_metadata ?? {}) };
+      delete appMetadata.exigir_troca_senha;
+      const { error } = await supabaseAdmin.auth.admin.updateUserById(caller.id, {
+        password: payload.senha,
+        app_metadata: appMetadata,
+      });
+      if (error) throw error;
+
+      return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (senhaPendente) {
+      throw new ErroConvite('Defina uma senha antes de usar a administração de usuários.', 403, 'senha_pendente');
+    }
 
     // O formulário usa apenas os nomes como sugestões. Nenhuma outra informação
     // de usuário é exposta para contas sem permissão de administração.
@@ -101,6 +135,9 @@ serve(async (req: Request) => {
     );
 
     if (action === 'create') {
+      if (typeof payload?.nome !== 'string' || !payload.nome.trim()) throw new ErroConvite('Informe o nome do usuário.', 422);
+      if (typeof payload?.usuario !== 'string' || !payload.usuario.trim()) throw new ErroConvite('Informe o login do usuário.', 422);
+      if (typeof payload?.senha !== 'string' || payload.senha.length < 8) throw new ErroConvite('A senha deve ter pelo menos 8 caracteres.', 422, 'senha_fraca');
       // Valida o cadastro inteiro antes de criar qualquer coisa.
       const acesso = normalizarAcesso({
         perfilAcesso: payload.perfilAcesso,
@@ -108,20 +145,28 @@ serve(async (req: Request) => {
         telas: payload.telas,
         aprovacao: payload.aprovacao,
       });
-      const isEmail = payload.usuario.includes('@');
-      const email = isEmail ? payload.usuario.toLowerCase() : `${payload.usuario}@cr.internal`.toLowerCase();
+      const usuario = payload.usuario.trim().toLowerCase();
+      const isEmail = usuario.includes('@');
+      if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usuario)) {
+        throw new ErroConvite('Informe um e-mail válido ou use um nome de usuário sem @.', 422);
+      }
+      if (!isEmail && (!/^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/.test(usuario) || usuario.includes('..'))) {
+        throw new ErroConvite('O usuário pode ter letras, números, ponto, hífen ou sublinhado.', 422);
+      }
+      const email = isEmail ? usuario : `${usuario}@cr.internal`;
       const { data, error } = await supabaseAdmin.auth.admin.createUser({
         email,
         password: payload.senha,
         email_confirm: true,
         user_metadata: {
           nome: payload.nome,
-          usuario: payload.usuario.toLowerCase(),
+          usuario,
         },
         app_metadata: {
           perfil_acesso: acesso.perfilAcesso,
           empresas_acesso: acesso.empresasAcesso,
           telas: acesso.telas,
+          ...(payload.exigirTrocaSenhaPrimeiroAcesso === true ? { exigir_troca_senha: true } : {}),
         },
       });
       if (error) throw error;

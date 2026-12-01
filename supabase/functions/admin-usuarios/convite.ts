@@ -177,7 +177,7 @@ export function montarLinkConvite(origem: URL, tokenHash: string, tipo: TipoLink
 }
 
 export interface SituacaoUsuario {
-  situacao: 'ativo' | 'convite_pendente' | 'senha_nao_definida';
+  situacao: 'ativo' | 'convite_pendente' | 'senha_nao_definida' | 'troca_senha_pendente';
   convite: { estado: string; tentativas: number; concluidoEm: string | null } | null;
 }
 
@@ -190,13 +190,14 @@ interface LinhaConvite {
   tem_senha: boolean;
 }
 
-/** Situação para a listagem: ativo, convite pendente ou convite aceito sem senha definida. */
+/** Situação para a listagem: ativo, convite pendente, senha não definida ou troca da senha provisória pendente. */
 export function situacaoDoUsuario(usuario: UsuarioAuth, convite: LinhaConvite | undefined): SituacaoUsuario {
   const confirmado = Boolean(usuario.email_confirmed_at);
   const resumo = convite
     ? { estado: convite.estado, tentativas: convite.tentativas, concluidoEm: convite.concluido_em }
     : null;
   if (!confirmado) return { situacao: 'convite_pendente', convite: resumo };
+  if (usuario.app_metadata?.exigir_troca_senha === true) return { situacao: 'troca_senha_pendente', convite: resumo };
   if (convite && !convite.tem_senha) return { situacao: 'senha_nao_definida', convite: resumo };
   return { situacao: 'ativo', convite: resumo };
 }

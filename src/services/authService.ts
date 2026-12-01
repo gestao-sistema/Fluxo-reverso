@@ -44,11 +44,11 @@ export interface IAuthService {
   /** Abre o convite (consome o token_hash) e devolve o usuário convidado. Chamar só por ação da pessoa. */
   validarConvite(tokenHash: string, tipo?: TipoConvite): Promise<{ usuarioId: string }>;
   /**
-   * Retomada: a sessão deste navegador (conferida no servidor) é de um convidado que aceitou o convite
-   * e ainda não definiu a senha? Devolve o id dessa própria sessão ou null. Nunca consulta outra pessoa.
+   * Retomada: a sessão deste navegador ainda precisa definir ou trocar a senha? Devolve o id
+   * dessa própria sessão ou null. Nunca consulta outra pessoa.
    */
   sessaoDeConvitePendente(): Promise<{ usuarioId: string } | null>;
-  /** Define a senha própria na sessão aberta pelo convite; recusa sessão de outra pessoa. */
+  /** Define ou troca a senha na sessão autenticada; recusa sessão de outra pessoa. */
   definirSenhaDoConvite(usuarioId: string, senha: string): Promise<void>;
   /** Altera a própria senha (usuário logado). */
   alterarSenha(senhaAtual: string, novaSenha: string): Promise<void>;
@@ -300,17 +300,31 @@ const supabaseAuthService: IAuthService = {
     if (error || !atual.user) return null;
     // A pergunta é sobre auth.uid() da própria sessão: não há parâmetro de e-mail ou id.
     const { data: pendente, error: erroRpc } = await supabase.rpc('convite_senha_pendente');
-    if (erroRpc) throw new AuthError('Não foi possível confirmar o estado do convite. Tente novamente.');
+    if (erroRpc) throw new AuthError('Não foi possível confirmar o estado da senha. Tente novamente.');
     if (pendente !== true) return null;
     return { usuarioId: atual.user.id };
   },
 
   async definirSenhaDoConvite(usuarioId, senha) {
     if (senha.length < SENHA_MINIMA_CONVITE) throw new AuthError(`A senha deve ter pelo menos ${SENHA_MINIMA_CONVITE} caracteres.`);
-    // A sessão atual tem de ser a que o convite abriu (conferida no servidor), não a de outra pessoa.
+    // A sessão atual precisa ser a do usuário que está definindo a própria senha.
     const { data: atual, error: erroSessao } = await supabase.auth.getUser();
     if (erroSessao || !atual.user) throw new AuthError(erroDeRede(erroSessao) ? MSG_CONVITE_REDE : MSG_CONVITE_INVALIDO);
     if (atual.user.id !== usuarioId) throw new AuthError('A sessão aberta não é a do convite. Abra o link do convite novamente.');
+
+    if (atual.user.app_metadata?.exigir_troca_senha === true) {
+      // A senha temporária e a exigência de troca são atualizadas juntas no servidor.
+      const { error } = await supabase.functions.invoke('admin-usuarios', {
+        body: { action: 'complete-password', payload: { senha } },
+      });
+      if (error) {
+        if (erroDeRede(error)) throw new AuthError(MSG_CONVITE_REDE);
+        throw new AuthError(await msgErroFuncoes(error));
+      }
+      return;
+    }
+
+    // Convites por e-mail continuam definindo a senha na própria sessão verificada pelo OTP.
     const { error } = await supabase.auth.updateUser({ password: senha });
     if (error) {
       if (erroDeRede(error)) throw new AuthError(MSG_CONVITE_REDE);

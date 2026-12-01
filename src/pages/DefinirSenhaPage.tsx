@@ -1,9 +1,9 @@
-// ── Definição da própria senha pelo convite de acesso ────────────────────────
-// Rota pública /definir-senha?token_hash=...&type=invite (link montado pela Edge Function admin-usuarios).
+// ── Definição da própria senha para convites e senhas provisórias ────────────
+// Rota pública /definir-senha?token_hash=...&type=invite ou retomada de uma sessão pendente.
 // - O token é lido uma única vez e removido da URL na hora; nunca vai para analytics nem para logs.
 // - A abertura da página NÃO consome o convite: scanners de e-mail que só fazem GET não o invalidam.
 //   O convite só é verificado (verifyOtp) quando a própria pessoa envia a nova senha.
-// - A senha só é aplicada à sessão que este convite abriu (conferida no servidor), nunca a outra pessoa.
+// - A senha só é aplicada à sessão da própria pessoa, conferida no servidor.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -144,7 +144,7 @@ export default function DefinirSenhaPage() {
           <div role="alert" className="banner banner-danger">
             <CircleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
             <span className="b-text">
-              {linkInvalido ? MSG_CONVITE_INVALIDO : 'Abra o link do convite que você recebeu por e-mail para definir sua senha. Se você já criou a senha, entre pelo login. Se abriu o link e não terminou, peça um novo envio a quem administra o sistema.'}
+              {linkInvalido ? MSG_CONVITE_INVALIDO : 'Se recebeu um convite, abra o link enviado por e-mail. Se recebeu uma senha provisória, entre com ela pelo login para abrir esta etapa.'}
             </span>
           </div>
           <Link to="/login/azime" className="btn btn-primary btn-block btn-entry">
@@ -156,7 +156,7 @@ export default function DefinirSenhaPage() {
           <p className="small muted">Crie a senha do Reverso. Ela é só deste sistema e independe da sua senha Microsoft.</p>
           {retomada && (
             <p role="status" className="banner banner-info">
-              <span className="b-text">O seu convite já foi aberto e falta só criar a senha do Reverso.</span>
+              <span className="b-text">Seu acesso está pendente. Defina uma senha própria para continuar.</span>
             </p>
           )}
           {user && !convidadoId && (
