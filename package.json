@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "node scripts/verificar-ambiente-producao.mjs && tsc -b && vite build",
     "pwa:assets": "node scripts/gerar-pwa-icons-source.mjs && pwa-assets-generator --config pwa-assets.config.mjs",
+    "pwa:push:keys": "node scripts/gerar-vapid-keys.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
@@ -59,6 +60,7 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.0",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "workbox-core": "^7.4.1"
   }
 }

@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ChevronDown, KeyRound, LogOut, Moon, ZapOff, RotateCcw, Sun, Layers } from 'lucide-react';
 import PwaInstallButton from '../pwa/PwaInstallButton';
+import PwaNotificationsButton from '../pwa/PwaNotificationsButton';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../types';
 import { useModoCor } from '../../hooks/useModoCor';
@@ -144,6 +145,7 @@ export default function PerfilButton() {
               </button>
             )}
             <PwaInstallButton variant="menu" onActivate={() => setAberto(false)} />
+            {!isDemo && <PwaNotificationsButton onActivate={() => setAberto(false)} />}
             <div className="menu-head">Aparência</div>
             {/* Em telas pequenas o botão do cabeçalho some: a alternância fica aqui */}
             <button type="button" role="menuitemcheckbox" aria-checked={!claro} onClick={() => definirModo(claro ? 'escuro' : 'claro')} className="menu-item">

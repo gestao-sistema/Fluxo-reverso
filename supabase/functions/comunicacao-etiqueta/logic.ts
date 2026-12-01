@@ -20,7 +20,9 @@ export type EventoComunicacao =
   | 'emissao_pendente'
   | 'etiqueta_disponivel'
   | 'postagem_confirmada'
-  | 'recebimento_confirmado';
+  | 'recebimento_confirmado'
+  | 'pedido_em_transito'
+  | 'pedido_concluido';
 
 export interface DadosComunicacaoEtiqueta {
   comunicacao_id: string;
@@ -140,6 +142,8 @@ const titulos: Record<EventoComunicacao, string> = {
   etiqueta_disponivel: TITULO_ETIQUETA_DISPONIVEL,
   postagem_confirmada: 'Postagem do pedido confirmada',
   recebimento_confirmado: 'Recebimento da mercadoria confirmado',
+  pedido_em_transito: 'Pedido de logística reversa a caminho',
+  pedido_concluido: 'Pedido de logística reversa concluído',
 };
 
 /**
@@ -217,6 +221,12 @@ function montarCorpoHtml(
     }
     case 'recebimento_confirmado':
       blocos.unshift(`<p>O <b>recebimento da mercadoria</b> foi confirmado pela empresa${quando ? ` em ${quando}` : ''}.</p>`);
+      break;
+    case 'pedido_em_transito':
+      blocos.unshift(`<p>O pedido está <b>a caminho</b>${quando ? ` desde ${quando}` : ''}.</p>`);
+      break;
+    case 'pedido_concluido':
+      blocos.unshift(`<p>O pedido foi <b>concluído</b>${quando ? ` em ${quando}` : ''}.</p>`);
       break;
   }
 

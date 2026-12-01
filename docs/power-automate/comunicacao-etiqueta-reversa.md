@@ -20,9 +20,11 @@ Há dois tipos de aviso, e a diferença importa no envio:
 | `pedido_rejeitado` | E-mail ao autor, **com a justificativa da decisão** | Decisão "rejeitada" registrada | Autor sem acesso; registro da decisão ausente |
 | `etiqueta_disponivel` | E-mail **e** Teams ao autor | PDF vinculado à emissão (primeira vez); reemissão = nova ocorrência | Emissão substituída antes do envio. **Não depende de rastreamento.** Rastreamento e validade só aparecem quando existem |
 | `postagem_confirmada` | E-mail ao autor | **Confirmação de postagem registrada na emissão** (origem manual ou rastreio gravado como tal) | Confirmação desfeita antes do envio. Confirmar de novo = nova ocorrência |
-| `recebimento_confirmado` | E-mail ao autor | **Confirmação manual de recebimento** pela empresa (`confirmar_recebimento_mercadoria`) | — |
+| `recebimento_confirmado` | E-mail ao autor | **Confirmação manual de recebimento físico** pela empresa (`confirmar_recebimento_mercadoria`) | — |
+| `pedido_em_transito` | E-mail ao autor e push do PWA | Rastreio muda o pedido para “em trânsito” | Pedido deixa a etapa antes do envio |
+| `pedido_concluido` | E-mail ao autor e push do PWA quando a conclusão vem do rastreio; push no recebimento manual | Transição do pedido para concluído | Pedido deixa a etapa antes do envio |
 
-O que **não** gera aviso: emitir a etiqueta não é postagem; a validade não é postagem nem recebimento; a movimentação ou a entrega informada pelos Correios (que também mudam a etapa do pedido) não é postagem confirmada nem recebimento físico; editar metadados (códigos, datas, observação), consultar o pedido ou dar F5 não repete aviso; salvar de novo a mesma configuração de aprovadores não repete aviso.
+O que **não** gera aviso: emitir a etiqueta não é postagem; a validade não é postagem nem recebimento; a movimentação/entrega dos Correios não registra postagem confirmada nem recebimento físico (as etapas “em trânsito” e “concluído” geram seus próprios avisos); editar metadados, consultar o pedido ou dar F5 não repete aviso; salvar de novo a mesma configuração de aprovadores não repete aviso.
 
 Deduplicação: `(evento, ocorrencia_id, destinatario_id, canal)`. A ocorrência de aprovação é uma por **pedido e versão**; a de etiqueta, uma por emissão; a de postagem, uma por emissão e instante confirmado; a de recebimento, uma por pedido e instante confirmado.
 

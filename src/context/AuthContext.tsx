@@ -51,6 +51,14 @@ function limparUltimaAtividade() {
   }
 }
 
+function estaNoPwaInstalado(): boolean {
+  if (typeof window === 'undefined') return false;
+  const navegador = navigator as Navigator & { standalone?: boolean };
+  const modoStandalone = typeof window.matchMedia === 'function'
+    && window.matchMedia('(display-mode: standalone)').matches;
+  return modoStandalone || navegador.standalone === true;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isDemo, setIsDemo] = useState(demoAtivo);
   const [user, setUser] = useState<UsuarioAutenticado | null>(() => demoAtivo() ? usuarioDemoAtual() : null);
@@ -123,6 +131,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // mantenha a sessão ativa; ao voltar para uma aba suspensa, o prazo é reavaliado.
   useEffect(() => {
     if (!user || isDemo) return;
+
+    // No app instalado, o Supabase já persiste e renova a sessão. Não encerre o
+    // login por inatividade: ao reabrir o PWA, a pessoa deve continuar conectada.
+    if (estaNoPwaInstalado()) {
+      limparUltimaAtividade();
+      return;
+    }
 
     let ultimaAtividade = lerUltimaAtividade() ?? Date.now();
     if (ultimaAtividade > Date.now()) ultimaAtividade = Date.now();

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.3';
+import webpush from 'web-push';
 import { criarWorker } from './worker.ts';
 import { appBaseUrlParaAmbiente } from '../_shared/app-base-url.ts';
 import { fetchSemBearerDaChave, obterChaveSupabase } from '../_shared/supabase-keys.ts';
@@ -14,6 +15,9 @@ const ENV_NAMES = [
 
 const env: Record<string, string | undefined> = {};
 for (const nome of ENV_NAMES) env[nome] = Deno.env.get(nome) ?? undefined;
+for (const nome of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT']) {
+  env[nome] = Deno.env.get(nome) ?? undefined;
+}
 env.APP_BASE_URL = appBaseUrlParaAmbiente(env);
 env.SUPABASE_SECRET_KEY = obterChaveSupabase({ get: (name: string) => env[name] }, 'secret') ?? '';
 
@@ -25,6 +29,28 @@ const tratar = criarWorker({
     global: { fetch: fetchSemBearerDaChave(env.SUPABASE_SECRET_KEY ?? '') },
     auth: { autoRefreshToken: false, persistSession: false },
   }),
+  enviarPush: async (assinatura, payload) => {
+    try {
+      const resposta = await webpush.sendNotification(
+        assinatura as unknown as Parameters<typeof webpush.sendNotification>[0],
+        JSON.stringify(payload),
+        {
+          vapidDetails: {
+            subject: env.VAPID_SUBJECT ?? '',
+            publicKey: env.VAPID_PUBLIC_KEY ?? '',
+            privateKey: env.VAPID_PRIVATE_KEY ?? '',
+          },
+          TTL: 86400,
+          timeout: 10000,
+          urgency: 'normal',
+        },
+      );
+      return resposta.statusCode ?? 201;
+    } catch (erro) {
+      const statusCode = (erro as { statusCode?: unknown }).statusCode;
+      return typeof statusCode === 'number' ? statusCode : 0;
+    }
+  },
 });
 
 Deno.serve(tratar);

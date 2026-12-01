@@ -64,6 +64,10 @@ As migrations `20261109100000`, `20261109120000` e `20261109130000` (NC), `20261
 
 **Conferência de 12/11/2026 (somente leitura, `supabase db query --remote --read-only`):** o ledger remoto tem 7 versões (base, `20261028100000`–`20261028140000` e `20261111193000`). Desde 11/11, `20261109150000` (sino) passou a existir no banco **sem registro no ledger** (corpos das funções iguais aos do repositório; grants e gatilhos presentes). Continuam ausentes `20261030120000` (Lixeira — causa do erro "function public.inutilizar_chamado(p_solicitacao_id) not found") e a cadeia NC `20261109100000`–`20261109140000`, `20261109160000`, `20261109170000`; as três migrations de 12/11 também. Procedimento de aplicação: [`correcoes-producao-20261112.md`](./correcoes-producao-20261112.md). Conferência antes/depois: `supabase/VERIFICAR_CORRECOES_20261112.sql`.
 
+## Push nativo do PWA
+
+A migration `20261201142313_pwa_push_comunicacoes.sql` adiciona inscrições e fila privada de Web Push, amplia os eventos de comunicação para trânsito/conclusão e mantém as tentativas de e-mail. Está no repositório e no pacote gerado do SQL Editor; **não foi aplicada no Supabase remoto**. A publicação exige conferir/reconciliar o histórico remoto antes de aplicar migrations, configurar as chaves VAPID e publicar `comunicacao-etiqueta` e o frontend. O agendamento existente do worker continua sendo habilitado à parte, conforme [`agendamento-worker-comunicacao.md`](./agendamento-worker-comunicacao.md).
+
 ## Validação local da cadeia
 
 - **Cadeia limpa:** as suítes de `supabase/tests/` aplicam o dump-base e todas as migrations, em ordem, num PostgreSQL 17 temporário.

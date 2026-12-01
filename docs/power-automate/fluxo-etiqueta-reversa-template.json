@@ -200,7 +200,7 @@
           },
           {
             "contains": [
-              "@createArray('pedido_criado', 'aprovacao_pendente', 'pedido_aprovado', 'pedido_rejeitado', 'emissao_pendente', 'etiqueta_disponivel', 'postagem_confirmada', 'recebimento_confirmado')",
+              "@createArray('pedido_criado', 'aprovacao_pendente', 'pedido_aprovado', 'pedido_rejeitado', 'emissao_pendente', 'etiqueta_disponivel', 'postagem_confirmada', 'recebimento_confirmado', 'pedido_em_transito', 'pedido_concluido')",
               "@triggerBody()?['evento']"
             ]
           }

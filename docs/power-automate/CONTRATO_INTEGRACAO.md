@@ -34,7 +34,7 @@ Todos os campos abaixo são **texto simples**, exceto `mensagem.corpo_html` (se�
 | Campo | Tipo | Obrigatório no gatilho | Conteúdo |
 | --- | --- | --- | --- |
 | `versao` | inteiro | sim | sempre `1` |
-| `evento` | texto | sim | um dos oito eventos da seção 5 |
+| `evento` | texto | sim | um dos dez eventos da seção 5 |
 | `idempotency_key` | texto (UUID) | sim | identificador da comunicação; ver seção 8 |
 | `canal` | texto | sim | `email` ou `teams` |
 | `destinatario.id` | texto (UUID) | sim | usuário do sistema |
@@ -135,7 +135,7 @@ O fluxo recusa (`invalid_link`) qualquer `acao.url` que não comece por `AppBase
 
 ## 5. Matriz efetiva: evento → destinatário → canal
 
-Derivada dos gatilhos do banco (`20261026220000` e `20261027100000`), não de intenção. **Não há eventos além destes oito e nenhum canal é acrescentado a um evento sem decisão explícita.** O destinatário é sempre resolvido no banco, a partir do autor do pedido (`solicitado_por`) e da configuração atual de aprovadores/capacidades.
+Derivada dos gatilhos do banco e cobre os dez eventos enviados por e-mail/Teams. O destinatário é sempre resolvido no banco, a partir do autor do pedido (`solicitado_por`) e da configuração atual de aprovadores/capacidades. Push nativo do PWA é processado separadamente pelo mesmo worker.
 
 | Evento | Tipo | Destinatário | Canal | Quando nasce |
 | --- | --- | --- | --- | --- |
@@ -146,13 +146,15 @@ Derivada dos gatilhos do banco (`20261026220000` e `20261027100000`), não de in
 | `emissao_pendente` | **tarefa** | quem tem `emitir-etiqueta` na empresa do pedido | Teams | decisão "aprovada" registrada |
 | `etiqueta_disponivel` | atualização | autor do pedido | **e-mail e Teams** | PDF vinculado à emissão (reemissão = nova ocorrência) |
 | `postagem_confirmada` | atualização | autor do pedido | e-mail | confirmação de postagem registrada (não vem da movimentação dos Correios) |
-| `recebimento_confirmado` | atualização | autor do pedido | e-mail | confirmação manual de recebimento |
+| `recebimento_confirmado` | atualização | autor do pedido | e-mail | confirmação manual de recebimento físico |
+| `pedido_em_transito` | atualização | autor do pedido | e-mail | rastreio muda o pedido para “em trânsito” |
+| `pedido_concluido` | atualização | autor do pedido | e-mail | rastreio conclui o pedido; conclusão manual conserva o e-mail `recebimento_confirmado` sem duplicá-lo |
 
 - **Tarefa** perde pertinência e **não é enviada** se, no momento do envio, a etapa já foi decidida/concluída ou a pessoa perdeu acesso. **Atualização** registra um fato e continua válida.
 - `etiqueta_disponivel` vai ao autor por **e-mail (Outlook) e por Teams**, cada canal em uma chamada própria, com resultado e tentativas próprios. Isto é requisito confirmado (28/10/2026), não mais uma decisão pendente.
 - E-mail aos aprovadores e Teams nos demais eventos **não** existem.
 - Uma emissão **sem PDF vinculado** não gera `etiqueta_disponivel`. A notificação **não altera o estado do pedido**: o worker só lê o pedido e registra o resultado da própria comunicação.
-- Não geram aviso: emitir a etiqueta sem PDF, validade, entrega/movimentação dos Correios, edição de metadados, F5.
+- Não geram aviso: emitir a etiqueta sem PDF, validade, movimentações dos Correios que não alterem para “em trânsito” ou “concluído”, edição de metadados, F5.
 
 ## 6. Respostas esperadas pelo worker
 

@@ -10,6 +10,8 @@ import {
   classificarRespostaFluxo,
   montarContratoComunicacao,
   transportePowerAutomateConfigurado,
+  identificacaoPedido,
+  origemAplicativoValida,
   type DadosComunicacaoEtiqueta,
   type ResultadoComunicacao,
 } from './logic.ts';
@@ -17,7 +19,37 @@ import {
 export const LOTE_MAXIMO = 4;
 
 type Reserva = { comunicacao_id: string; lock_token: string };
+type DadosPush = {
+  push_id: string;
+  lock_token: string;
+  evento: string;
+  assinatura: Record<string, unknown>;
+  solicitacao_id: string;
+  empresa: string;
+};
 type ResultadoRpc = { data: unknown; error: { code?: string } | null };
+
+const LOTE_PUSH_MAXIMO = 4;
+const MENSAGENS_PUSH: Record<string, string> = {
+  pedido_criado: 'Sua solicitação foi registrada.',
+  pedido_aprovado: 'Sua solicitação foi aprovada.',
+  etiqueta_disponivel: 'A etiqueta do pedido foi emitida.',
+  postagem_confirmada: 'A postagem do pedido foi confirmada.',
+  pedido_em_transito: 'Seu pedido está a caminho.',
+  pedido_concluido: 'Seu pedido foi concluído.',
+};
+
+function montarPayloadPush(dados: DadosPush, appBaseUrl?: string): Record<string, unknown> {
+  const caminho = `/admin/meus-pedidos?solicitacaoId=${encodeURIComponent(dados.solicitacao_id)}`;
+  const origem = origemAplicativoValida(appBaseUrl);
+  return {
+    title: `Pedido ${identificacaoPedido(dados.solicitacao_id)} atualizado`,
+    body: MENSAGENS_PUSH[dados.evento] ?? 'Há uma atualização no seu pedido.',
+    url: origem ? new URL(caminho, origem).toString() : caminho,
+    icon: dados.empresa === 'Alinare' ? '/pwa/alinare/pwa-192x192.png'
+      : dados.empresa === 'Novitah' ? '/pwa/novitah/pwa-192x192.png' : '/pwa/azime/pwa-192x192.png',
+  };
+}
 
 export interface ClienteRpc {
   rpc(nome: string, parametros?: Record<string, unknown>): PromiseLike<ResultadoRpc>;
@@ -29,6 +61,8 @@ export interface DependenciasWorker {
   fetch: typeof fetch;
   /** Log sem dados pessoais nem segredos. */
   log?: (mensagem: string, detalhe?: string) => void;
+  /** Envio Web Push real; ausente enquanto as chaves VAPID não estiverem configuradas. */
+  enviarPush?: (assinatura: Record<string, unknown>, payload: Record<string, unknown>) => Promise<number>;
 }
 
 /** Verificação local explícita usada com verify_jwt=false para aceitar sb_secret em apikey. */
@@ -74,6 +108,51 @@ export function criarWorker(deps: DependenciasWorker) {
     return dados.access_token;
   }
 
+  async function processarPush(cliente: ClienteRpc) {
+    const enviar = deps.enviarPush;
+    const configurado = Boolean(enviar && deps.env.VAPID_PUBLIC_KEY && deps.env.VAPID_PRIVATE_KEY && deps.env.VAPID_SUBJECT);
+    const resumo = { push_modo: configurado ? 'web_push' : 'nao_configurado', push_processadas: 0, push_aceitas: 0, push_falhas: 0 };
+    if (!configurado || !enviar) return resumo;
+
+    for (let i = 0; i < LOTE_PUSH_MAXIMO; i += 1) {
+      const { data: reservaBruta, error: erroReserva } = await cliente.rpc('reversa_claim_push');
+      if (erroReserva) {
+        log('[comunicacao-etiqueta] reserva da fila push falhou:', erroReserva.code ?? 'erro');
+        resumo.push_falhas += 1;
+        break;
+      }
+      const dados = dadosRpc(reservaBruta as DadosPush | DadosPush[] | null);
+      if (!dados) break;
+
+      let statusHttp = 0;
+      try {
+        statusHttp = await enviar(dados.assinatura, montarPayloadPush(dados, deps.env.APP_BASE_URL));
+      } catch {
+        statusHttp = 0;
+      }
+      const aceito = statusHttp >= 200 && statusHttp < 300;
+      const permanente = statusHttp >= 400 && statusHttp < 500
+        && ![404, 408, 410, 429].includes(statusHttp);
+      const { data: finalizada, error: erroFinalizacao } = await cliente.rpc('reversa_finalizar_push', {
+        p_push_id: dados.push_id,
+        p_lock_token: dados.lock_token,
+        p_aceito: aceito,
+        p_permanente: permanente,
+        p_http_status: statusHttp > 0 ? statusHttp : null,
+      });
+      resumo.push_processadas += 1;
+      if (erroFinalizacao || finalizada !== true) {
+        log('[comunicacao-etiqueta] resultado do push não foi vinculado à fila:', dados.push_id);
+        resumo.push_falhas += 1;
+      } else if (aceito) {
+        resumo.push_aceitas += 1;
+      } else {
+        resumo.push_falhas += 1;
+      }
+    }
+    return resumo;
+  }
+
   return async function tratarRequisicao(req: Request): Promise<Response> {
     if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
     // Somente service_role aciona o worker. O corpo é ignorado: nenhum destinatário
@@ -83,15 +162,19 @@ export function criarWorker(deps: DependenciasWorker) {
       return json({ erro: 'Worker sem configuracao do Supabase.' }, 503);
     }
     const cliente = deps.criarCliente();
+    const resumoPush = await processarPush(cliente);
 
     if (!transportePowerAutomateConfigurado(deps.env)) {
-      // Simulação: apenas conta. Não reserva, não inicia tentativa, não chama a rede e não marca nada como enviado.
+      // O transporte de e-mail/Teams fica simulado; push é processado separadamente quando configurado.
       const { data, error } = await cliente.rpc('reversa_contar_comunicacoes_pendentes');
       if (error) {
         log('[comunicacao-etiqueta] contagem da fila falhou:', error.code ?? 'erro');
         return json({ erro: 'Nao foi possivel consultar a fila de comunicacao.' }, 500);
       }
-      return json({ modo: 'simulado', envio_real: false, pendentes: data, alteracoes_na_fila: false });
+      return json({
+        modo: 'simulado', envio_real: false, pendentes: data,
+        alteracoes_na_fila: resumoPush.push_processadas > 0, ...resumoPush,
+      });
     }
 
     let processadas = 0;
@@ -198,6 +281,7 @@ export function criarWorker(deps: DependenciasWorker) {
       erros_permanentes: errosPermanentes,
       resultados_indeterminados: resultadosIndeterminados,
       ignoradas_por_revalidacao: ignoradas,
+      ...resumoPush,
     });
   };
 }

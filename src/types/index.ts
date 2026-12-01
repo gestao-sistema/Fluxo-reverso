@@ -653,6 +653,8 @@ export const EVENTO_COMUNICACAO_LABEL: Record<string, string> = {
   etiqueta_disponivel: 'Etiqueta disponível',
   postagem_confirmada: 'Postagem confirmada',
   recebimento_confirmado: 'Recebimento confirmado',
+  pedido_em_transito: 'Pedido a caminho',
+  pedido_concluido: 'Pedido concluído',
 };
 
 /** Situações da fila. Aceite SMTP e êxito dos conectores legados não comprovam entrega nem leitura. */

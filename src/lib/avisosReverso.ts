@@ -14,7 +14,9 @@ export type EventoAviso =
   | 'pedido_rejeitado'
   | 'etiqueta_disponivel'
   | 'postagem_confirmada'
-  | 'recebimento_confirmado';
+  | 'recebimento_confirmado'
+  | 'pedido_em_transito'
+  | 'pedido_concluido';
 
 export interface AvisoReverso {
   id: string;
@@ -40,6 +42,8 @@ export const ROTULO_EVENTO_AVISO: Record<EventoAviso, string> = {
   etiqueta_disponivel: 'Etiqueta disponível',
   postagem_confirmada: 'Postagem confirmada',
   recebimento_confirmado: 'Recebimento confirmado',
+  pedido_em_transito: 'Pedido a caminho',
+  pedido_concluido: 'Pedido concluído',
 };
 
 /** Rota que abre o pedido: aprovação abre a fila de aprovação; os demais abrem Meus Pedidos. */
@@ -68,6 +72,10 @@ export function textoDoAviso(aviso: AvisoReverso): string {
       return 'A postagem do seu pedido foi confirmada.';
     case 'recebimento_confirmado':
       return 'A empresa confirmou o recebimento do seu pedido.';
+    case 'pedido_em_transito':
+      return 'Seu pedido está a caminho.';
+    case 'pedido_concluido':
+      return 'Seu pedido foi concluído.';
     default:
       return 'Há uma atualização neste pedido.';
   }
