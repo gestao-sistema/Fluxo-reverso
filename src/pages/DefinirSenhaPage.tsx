@@ -1,21 +1,59 @@
-// ── Definição da própria senha para convites e senhas provisórias ────────────
-// Rota pública /definir-senha?token_hash=...&type=invite ou retomada de uma sessão pendente.
-// - O token é lido uma única vez e removido da URL na hora; nunca vai para analytics nem para logs.
-// - A abertura da página NÃO consome o convite: scanners de e-mail que só fazem GET não o invalidam.
-//   O convite só é verificado (verifyOtp) quando a própria pessoa envia a nova senha.
-// - A senha só é aplicada à sessão da própria pessoa, conferida no servidor.
-import { useEffect, useRef, useState } from 'react';
+// Definição da senha para convites e senhas provisórias.
+// O token é lido uma única vez e removido da URL; o convite só é verificado quando a pessoa envia a senha.
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowRight, CircleAlert, Eye, EyeOff, Loader2, LockKeyhole } from 'lucide-react';
 import authService, { MSG_CONVITE_INVALIDO, SENHA_MINIMA_CONVITE } from '../services/authService';
 import type { TipoConvite } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
-import EntradaLayout from '../components/shell/EntradaLayout';
+import type { Marca } from '../lib/tema';
+
+const AzimeArt = lazy(() => import('./LoginPage').then((page) => ({ default: page.AzimeArt })));
+const AlinareArt = lazy(() => import('./ReversoLoginAlinare').then((page) => ({ default: page.AlinareArt })));
+const NovitahArt = lazy(() => import('./ReversoLoginNovitah').then((page) => ({ default: page.NovitahArt })));
+
+const VISUAL_DA_MARCA: Record<Marca, {
+  raiz: string;
+  moldura: string;
+  hero: string;
+  pause: string;
+  paused: string;
+  painel: string;
+  tema: string;
+  formulario: string;
+  campo: string;
+  entrada: string;
+  acao: string;
+  rodape: string;
+}> = {
+  azime: {
+    raiz: 'azime-login', moldura: 'azl-shell', hero: 'azl-hero', pause: 'azl-pause', paused: 'azl-paused',
+    painel: 'azl-panel', tema: 'azl-theme', formulario: 'azl-form', campo: 'azl-field', entrada: 'azl-input',
+    acao: 'azl-cta', rodape: 'azl-foot',
+  },
+  alinare: {
+    raiz: 'alinare-login', moldura: 'all-shell', hero: 'all-hero', pause: 'all-pause', paused: 'all-paused',
+    painel: 'all-panel', tema: 'all-theme', formulario: 'all-form', campo: 'all-field', entrada: 'all-input',
+    acao: 'all-cta', rodape: 'all-foot',
+  },
+  novitah: {
+    raiz: 'novitah-login', moldura: 'nvl-shell', hero: 'nvl-hero', pause: 'nvl-pause', paused: 'nvl-paused',
+    painel: 'nvl-panel', tema: 'nvl-theme', formulario: 'nvl-form', campo: 'nvl-field', entrada: 'nvl-input',
+    acao: 'nvl-cta', rodape: 'nvl-foot',
+  },
+};
+
+const ROTA_LOGIN: Record<Marca, string> = {
+  azime: '/login/azime',
+  alinare: '/login/alinare',
+  novitah: '/login/novitah',
+};
 
 const FORMATO_TOKEN = /^[A-Za-z0-9_-]{16,200}$/;
 
-/** Lê o token_hash e o tipo (convite ou definição de senha). Qualquer outro tipo ou formato é link inválido. */
+/** Lê o token_hash e o tipo (convite ou definição de senha); outros formatos são links inválidos. */
 function lerLinkDaUrl(): { token: string; tipo: TipoConvite } | null {
   const parametros = new URLSearchParams(window.location.search);
   const token = parametros.get('token_hash');
@@ -23,13 +61,13 @@ function lerLinkDaUrl(): { token: string; tipo: TipoConvite } | null {
   return token && (tipo === 'invite' || tipo === 'recovery') && FORMATO_TOKEN.test(token) ? { token, tipo } : null;
 }
 
-export default function DefinirSenhaPage() {
+export default function DefinirSenhaPage({ marca = 'azime' }: { marca?: Marca }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const visual = VISUAL_DA_MARCA[marca];
   const [link] = useState(lerLinkDaUrl);
   const [tokenHash, setTokenHash] = useState<string | null>(link?.token ?? null);
   const [convidadoId, setConvidadoId] = useState<string | null>(null);
-  // Sem token na URL (F5, página reaberta): procura uma sessão de convidado que ainda não tem senha.
   const [verificandoSessao, setVerificandoSessao] = useState(!link);
   const [retomada, setRetomada] = useState(false);
   const [linkInvalido, setLinkInvalido] = useState(false);
@@ -38,9 +76,10 @@ export default function DefinirSenhaPage() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [dark, setDark] = useState(false);
+  const [paused, setPaused] = useState(false);
   const emEnvio = useRef(false);
 
-  // Retira token e fragmento da barra de endereço e do histórico assim que a página abre.
   useEffect(() => {
     if (window.location.search || window.location.hash) {
       window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -62,14 +101,15 @@ export default function DefinirSenhaPage() {
   }, [link]);
 
   const semLink = !tokenHash && !convidadoId;
+  const painelSemFormulario = !verificandoSessao && (linkInvalido || semLink);
 
   const sair = async () => {
     await logout();
-    navigate('/login/azime', { replace: true });
+    navigate(ROTA_LOGIN[marca], { replace: true });
   };
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (emEnvio.current) return;
     setErro('');
     if (senha.length < SENHA_MINIMA_CONVITE) {
@@ -80,6 +120,7 @@ export default function DefinirSenhaPage() {
       setErro('As senhas não conferem.');
       return;
     }
+
     emEnvio.current = true;
     setEnviando(true);
     try {
@@ -89,8 +130,7 @@ export default function DefinirSenhaPage() {
         try {
           convite = await authService.validarConvite(tokenHash!, link?.tipo ?? 'invite');
         } catch (falha) {
-          // Link já usado, mas esta sessão é de quem ainda não definiu a senha (convite aberto e página
-          // fechada): continua daqui, sem precisar do link. A senha só vale para a própria sessão.
+          // Se o convite já foi aberto, a sessão pendente da própria pessoa ainda pode concluir a senha.
           if (falha instanceof Error && falha.message === MSG_CONVITE_INVALIDO) {
             const pendente = await authService.sessaoDeConvitePendente().catch(() => null);
             if (pendente) {
@@ -104,18 +144,17 @@ export default function DefinirSenhaPage() {
           throw falha;
         }
         id = convite.usuarioId;
-        // O convite já foi consumido: o token não é mais necessário nem fica em memória.
         setConvidadoId(id);
         setTokenHash(null);
       }
+
       await authService.definirSenhaDoConvite(id, senha);
       setSenha('');
       setConfirmacao('');
       toast.success('Senha definida. Bem-vindo ao Reverso.');
       navigate('/', { replace: true });
-    } catch (err) {
-      const mensagem = err instanceof Error ? err.message : 'Não foi possível concluir. Tente novamente.';
-      // Convite recusado (inválido, expirado ou já usado): não há o que repetir com este link.
+    } catch (falha) {
+      const mensagem = falha instanceof Error ? falha.message : 'Não foi possível concluir. Tente novamente.';
       if (mensagem === MSG_CONVITE_INVALIDO) setLinkInvalido(true);
       else setErro(mensagem);
     } finally {
@@ -124,78 +163,106 @@ export default function DefinirSenhaPage() {
     }
   };
 
-  const painelSemFormulario = !verificandoSessao && (linkInvalido || semLink);
-
   return (
-    <EntradaLayout rotulo="Definir senha de acesso">
-      <h1 className="entry-titulo">Defina sua senha</h1>
-      <p className="muted entry-lede">Convite de acesso ao Reverso.</p>
-      {user && (
-        <button type="button" className="btn btn-secondary btn-block" style={{ marginBottom: 14 }} onClick={() => void sair()}>
-          Sair sem definir a senha
-        </button>
-      )}
-      {verificandoSessao ? (
-        <p role="status" className="row muted" style={{ justifyContent: 'center' }}>
-          <Loader2 className="spin" size={16} aria-hidden="true" />Verificando o seu acesso…
-        </p>
-      ) : painelSemFormulario ? (
-        <div className="stack">
-          <div role="alert" className="banner banner-danger">
-            <CircleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-            <span className="b-text">
-              {linkInvalido ? MSG_CONVITE_INVALIDO : 'Se recebeu um convite, abra o link enviado por e-mail. Se recebeu uma senha provisória, entre com ela pelo login para abrir esta etapa.'}
-            </span>
-          </div>
-          <Link to="/login/azime" className="btn btn-primary btn-block btn-entry">
-            Ir para o login <ArrowRight size={16} aria-hidden="true" />
-          </Link>
-        </div>
-      ) : (
-        <form onSubmit={onSubmit} noValidate className="stack" style={{ gap: 18 }}>
-          <p className="small muted">Crie a senha do Reverso. Ela é só deste sistema e independe da sua senha Microsoft.</p>
-          {retomada && (
-            <p role="status" className="banner banner-info">
-              <span className="b-text">Seu acesso está pendente. Defina uma senha própria para continuar.</span>
-            </p>
-          )}
-          {user && !convidadoId && (
-            <p role="status" className="banner banner-warn">
-              <span className="b-text">Há uma pessoa conectada neste navegador. Ao continuar, essa sessão será substituída pela do convite.</span>
-            </p>
-          )}
-          <div className="field">
-            <label htmlFor="nova-senha">Nova senha</label>
-            <div className="input-icon">
-              <LockKeyhole size={17} aria-hidden="true" />
-              <input id="nova-senha" className="input" style={{ paddingRight: 48 }} type={mostrarSenha ? 'text' : 'password'} autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} minLength={SENHA_MINIMA_CONVITE} required />
-              <span className="trail">
-                <button type="button" className="icon-btn" onClick={() => setMostrarSenha((v) => !v)} aria-label={mostrarSenha ? 'Ocultar senhas' : 'Exibir senhas'} title={mostrarSenha ? 'Ocultar senhas' : 'Exibir senhas'}>
-                  {mostrarSenha ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+    <div className={`${visual.raiz}${dark ? ' dark' : ''}`}>
+      <div className={visual.moldura}>
+        <main>
+          <section className={`${visual.hero}${paused ? ` ${visual.paused}` : ''}`} aria-label="Identidade da empresa">
+            <Suspense fallback={null}>
+              {marca === 'azime' ? <div><AzimeArt dark={dark} /></div>
+                : marca === 'alinare' ? <AlinareArt />
+                  : <NovitahArt />}
+            </Suspense>
+            <button type="button" className={visual.pause} onClick={() => setPaused((value) => !value)}
+              aria-label={paused ? 'Retomar animação' : 'Pausar animação'}>
+              {paused ? '▶' : 'Ⅱ'}
+            </button>
+          </section>
+          <section className={visual.painel}>
+            <button type="button" className={visual.tema} onClick={() => setDark((value) => !value)}
+              aria-label={dark ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              title={dark ? 'Modo claro' : 'Modo escuro'}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+                {dark ? <>
+                  <circle cx={12} cy={12} r={4} />
+                  <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
+                </> : <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" />}
+              </svg>
+            </button>
+            <div className={visual.formulario}>
+              <h1>Defina sua senha</h1>
+              {user && (
+                <button type="button" onClick={() => void sair()}
+                  style={{ display: 'block', border: 0, background: 'transparent', color: 'var(--muted)', padding: 0, margin: '-18px 0 22px', fontSize: 13 }}>
+                  Sair sem definir a senha
                 </button>
-              </span>
+              )}
+              {verificandoSessao ? (
+                <p role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--muted)' }}>
+                  <Loader2 className="spin" size={16} aria-hidden="true" />Verificando o seu acesso…
+                </p>
+              ) : painelSemFormulario ? (
+                <div>
+                  <p role="alert" style={{ display: 'flex', gap: 9, color: 'var(--danger)', lineHeight: 1.5 }}>
+                    <CircleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>{linkInvalido ? MSG_CONVITE_INVALIDO : 'Abra o link do convite enviado por e-mail. Se recebeu uma senha provisória, entre pelo login para abrir esta etapa.'}</span>
+                  </p>
+                  <Link to={ROTA_LOGIN[marca]} className={visual.acao} style={{ textDecoration: 'none' }}>
+                    Ir para o login <ArrowRight aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : (
+                <form onSubmit={onSubmit} noValidate>
+                  {retomada && (
+                    <p role="status" style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: '-18px 0 22px' }}>
+                      Seu acesso está pendente. Defina uma senha própria para continuar.
+                    </p>
+                  )}
+                  {user && !convidadoId && (
+                    <p role="status" style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: '-18px 0 22px' }}>
+                      Há uma pessoa conectada neste navegador. Ao continuar, a sessão será substituída pela do convite.
+                    </p>
+                  )}
+                  <label className={visual.campo} htmlFor="nova-senha">Nova senha
+                    <span className={visual.entrada}>
+                      <LockKeyhole aria-hidden="true" />
+                      <input id="nova-senha" name="password" type={mostrarSenha ? 'text' : 'password'}
+                        autoComplete="new-password" value={senha} onChange={(event) => setSenha(event.target.value)}
+                        minLength={SENHA_MINIMA_CONVITE} required />
+                      <button type="button" onClick={() => setMostrarSenha((value) => !value)}
+                        aria-label={mostrarSenha ? 'Ocultar senhas' : 'Exibir senhas'}
+                        title={mostrarSenha ? 'Ocultar senhas' : 'Exibir senhas'}>
+                        {mostrarSenha ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                      </button>
+                    </span>
+                    <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11, fontWeight: 400, marginTop: 7 }}>
+                      Mínimo de {SENHA_MINIMA_CONVITE} caracteres.
+                    </span>
+                  </label>
+                  <label className={visual.campo} htmlFor="confirmar-senha">Confirmar senha
+                    <span className={visual.entrada}>
+                      <LockKeyhole aria-hidden="true" />
+                      <input id="confirmar-senha" name="confirm-password" type={mostrarSenha ? 'text' : 'password'}
+                        autoComplete="new-password" value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} required />
+                    </span>
+                  </label>
+                  {erro && (
+                    <p role="alert" style={{ display: 'flex', gap: 9, color: 'var(--danger)', fontSize: 13, lineHeight: 1.5 }}>
+                      <CircleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />{erro}
+                    </p>
+                  )}
+                  <button type="submit" disabled={enviando} className={visual.acao}>
+                    {enviando ? <Loader2 className="spin" aria-hidden="true" /> : <LockKeyhole aria-hidden="true" />}
+                    {enviando ? 'Salvando senha' : 'Salvar senha'}
+                    {!enviando && <ArrowRight aria-hidden="true" />}
+                  </button>
+                </form>
+              )}
+              <div className={visual.rodape}>Reverso</div>
             </div>
-            <span className="help">Mínimo de {SENHA_MINIMA_CONVITE} caracteres.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="confirmar-senha">Confirmar senha</label>
-            <div className="input-icon">
-              <LockKeyhole size={17} aria-hidden="true" />
-              <input id="confirmar-senha" className="input" type={mostrarSenha ? 'text' : 'password'} autoComplete="new-password" value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} required />
-            </div>
-          </div>
-          {erro && (
-            <div role="alert" className="banner banner-danger">
-              <CircleAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-              <span className="b-text">{erro}</span>
-            </div>
-          )}
-          <button type="submit" disabled={enviando} className="btn btn-primary btn-block btn-entry">
-            {enviando ? <Loader2 className="spin" size={17} aria-hidden="true" /> : <LockKeyhole size={17} aria-hidden="true" />}
-            Salvar senha {!enviando && <ArrowRight size={16} aria-hidden="true" />}
-          </button>
-        </form>
-      )}
-    </EntradaLayout>
+          </section>
+        </main>
+      </div>
+    </div>
   );
 }

@@ -16,7 +16,7 @@ O envio atual e suas configurações estão em [`envio-email-smtp.md`](./envio-e
    4. reserva a tentativa no banco (`admin_convite_iniciar_envio`), o que impede envios simultâneos;
    5. gera o convite com `auth.admin.generateLink({ type: 'invite' })`: **não envia e-mail** e, como a conta já existe pendente, **não cria outra**;
    6. envia o link pelo transporte SMTP do backend e grava só o **resultado** (`admin_convite_finalizar_envio_smtp`). `smtp_aceito` significa que o servidor aceitou a mensagem, não que ela chegou à caixa.
-3. **Página `/definir-senha`** (pública): a pessoa digita e confirma a senha; só nesse envio o convite é verificado (`verifyOtp`, `type: 'invite'`) e a senha é definida (`updateUser`). Depois, segue para a aplicação.
+3. **Página `/definir-senha/{marca}`** (pública): `azime.com.br`, `alinare.com.br` e `novitah.com.br` levam às telas com a identidade visual dos respectivos logins. A pessoa digita e confirma a senha; só nesse envio o convite é verificado (`verifyOtp`, `type: 'invite'`) e a senha é definida (`updateUser`). A rota antiga `/definir-senha` continua disponível para links já enviados.
 
 Se qualquer etapa 2.1 a 2.3 falhar, **nada é gerado nem enviado**. Se a gravação do escopo de aprovação falhar, a conta criada nesta chamada é removida (a pendente reaproveitada volta ao acesso anterior).
 
@@ -58,7 +58,7 @@ O convite é de uso único e é consumido (`verifyOtp`) quando a pessoa envia a 
 | **F5 antes** de enviar a senha | O token já foi retirado da URL, mas **nada foi consumido**. A página explica: reabra o link do e-mail (continua válido) ou peça novo envio |
 | **F5 ou página fechada depois** de o convite ser consumido, no mesmo navegador | A sessão do convidado continua guardada. Sem token na URL, a página pergunta ao banco (`convite_senha_pendente()`, sobre `auth.uid()` da **própria** sessão, validada no servidor) se a conta é de convidado ainda sem senha. Se sim, mostra o formulário ("seu convite já foi aberto, falta criar a senha") e define a senha dessa sessão. **Não depende do link** |
 | Reabrir o **link original já consumido**, no mesmo navegador, com a sessão pendente | O Supabase recusa o token; a página confere a sessão pendente e continua com o formulário em vez de travar |
-| Sessão perdida (outro navegador, dados limpos, sessão expirada) | O administrador usa **Reenviar** ("Enviar link de definição de senha") na linha "Convite aceito · senha não definida". O backend gera um link de **recuperação** do Supabase (`generateLink`, `recovery`) e o envia pelo mesmo transporte SMTP; o link é `/definir-senha?token_hash=…&type=recovery` |
+| Sessão perdida (outro navegador, dados limpos, sessão expirada) | O administrador usa **Reenviar** ("Enviar link de definição de senha") na linha "Convite aceito · senha não definida". O backend gera um link de **recuperação** do Supabase (`generateLink`, `recovery`) e o envia pelo mesmo transporte SMTP; a rota `/definir-senha/{marca}` corresponde ao domínio do e-mail. |
 
 Garantias:
 
@@ -102,7 +102,7 @@ A situação na lista de usuários: **Convite pendente · estado**, **Convite ac
 Authentication → URL Configuration:
 
 - **Site URL:** `https://reverso.azime.com.br` no projeto de produção. A configuração da pilha local do Supabase permanece `http://localhost:5173`.
-- **Redirect URLs:** adicionar `https://reverso.azime.com.br/definir-senha` no projeto de produção. Manter o redirect local apenas para desenvolvimento. O backend passa esse `redirectTo` ao `generateLink`; o fluxo atual **não usa** o link direto do Supabase, mas a allowlist deve continuar coerente.
+- **Redirect URLs:** adicionar os caminhos exatos `https://reverso.azime.com.br/definir-senha/azime`, `https://reverso.azime.com.br/definir-senha/alinare` e `https://reverso.azime.com.br/definir-senha/novitah`, além de `/definir-senha` para links antigos. Para desenvolvimento, incluir também as quatro rotas equivalentes em `http://localhost:5173`. O backend passa o caminho da empresa ao `redirectTo` do `generateLink`; o fluxo atual **não usa** o link direto do Supabase, mas a allowlist deve continuar coerente.
 - **Email OTP Expiration:** conferir (seção acima).
 - **Signups públicos:** manter **desabilitados** (Authentication → Sign In / Providers → "Allow new users to sign up" **desligado**). Os convites não dependem deles: a conta é criada pela API administrativa. Em 28/10/2026 o projeto `ymrrguubkqbxndhoxhor` foi atualizado via Management API de configuração do Supabase para `disable_signup: true`; `GET /auth/v1/settings` confirmou o valor. `mailer_autoconfirm: false`. O login de contas existentes permanece disponível.
 - **Validade do link de definição de senha** (`recovery`): é a mesma configuração **Email OTP Expiration** do convite.
@@ -141,13 +141,13 @@ Projeto vinculado ao repositório: `supabase/.temp/project-ref` — o `.env` do 
 
 Aplicar **só** `20261028110000` não basta: sem `20261028100000` a função nova falha ao gravar o escopo de aprovação; sem `20261028120000` a página não retoma a senha e o reenvio para "senha não definida" é recusado; sem `20261028130000` o banco ainda não bloqueia operações para a sessão pendente. Repita o passo 0.1 e confirme **nenhuma linha `FALTA`** antes de seguir.
 
-**2. Configuração do Supabase Auth** (painel; nada no código): desligar o cadastro público; definir Site URL = `https://reverso.azime.com.br` e Redirect URL = `https://reverso.azime.com.br/definir-senha`; manter `http://localhost:5173/definir-senha` apenas em desenvolvimento; conferir **Email OTP Expiration**, **Secure password change** e a política de senha (seção "Configuração no Supabase").
+**2. Configuração do Supabase Auth** (painel; nada no código): desligar o cadastro público; definir Site URL = `https://reverso.azime.com.br` e incluir na allowlist os redirects exatos `/definir-senha/azime`, `/definir-senha/alinare`, `/definir-senha/novitah` e `/definir-senha` para links antigos. Manter os quatro caminhos em `http://localhost:5173` apenas em desenvolvimento; conferir **Email OTP Expiration**, **Secure password change** e a política de senha (seção "Configuração no Supabase").
 
 **3. Publicar `admin-usuarios`**: `supabase functions deploy admin-usuarios --project-ref <ref>`. Só **depois** do passo 1 completo: a versão nova chama RPCs que só existem após as migrations. A ação legada `create` continua funcionando. Sem nenhum segredo de convite, a função **salva o cadastro e não envia nada** (estado "preparado").
 
 **4. Secrets dos convites** (`supabase secrets set --env-file <arquivo fora do repositório>`; não deixar valores no histórico do shell): `APP_BASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_FROM` e `SMTP_PASS` (somente pelo armazenamento seguro). `CONVITE_TRANSPORTE` é independente e deve continuar `simulado` até validar SMTP e habilitar um único teste. As notificações dos pedidos usam `ETIQUETA_TRANSPORTE`, outro controle independente. Não altere `ETIQUETA_TRANSPORTE` nem o agendamento para mexer nos convites.
 
-**5. Front-end local**: `npm run dev` (origem `http://localhost:5173`). O `.env` aponta para o projeto de produção: use **somente conta fictícia** e não envie convite a pessoa real. A rota `/definir-senha` e a tela de usuários já estão no código; sem a migration `20261028120000` a retomada pela sessão simplesmente não encontra convite pendente (sem erro na tela).
+**5. Front-end local**: `npm run dev` (origem `http://localhost:5173`). O `.env` aponta para o projeto de produção: use **somente conta fictícia** e não envie convite a pessoa real. As rotas `/definir-senha/{marca}` e a tela de usuários já estão no código; sem a migration `20261028120000` a retomada pela sessão simplesmente não encontra convite pendente (sem erro na tela).
 
 **6. SMTP**: antes de habilitar qualquer envio, confirmar saída TCP/STARTTLS do runtime hospedado para `smtp.office365.com:587`, SMTP AUTH e o método permitido pelo tenant, e autorização Send As de `nao-responda@azime.com.br` para `chamados@azime.com.br`. A implementação atual usa usuário e senha; se o tenant exigir OAuth, não afrouxe as políticas: OAuth SMTP precisa ser preparado antes do teste. Consulte [`envio-email-smtp.md`](./envio-email-smtp.md).
 

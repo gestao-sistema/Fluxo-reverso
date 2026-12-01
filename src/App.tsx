@@ -76,7 +76,11 @@ export default function App() {
           <Route path="/login/azime" element={<LoginPage />} />
           <Route path="/login/alinare" element={<AlinareLoginPage />} />
           <Route path="/login/novitah" element={<NovitahLoginPage />} />
-          {/* Pública para convites por e-mail; sessões com senha provisória também retomam por esta rota. */}
+          {/* Uma página de senha por marca; o convite escolhe a rota pelo domínio do e-mail de login. */}
+          <Route path="/definir-senha/azime" element={<DefinirSenhaPage marca="azime" />} />
+          <Route path="/definir-senha/alinare" element={<DefinirSenhaPage marca="alinare" />} />
+          <Route path="/definir-senha/novitah" element={<DefinirSenhaPage marca="novitah" />} />
+          {/* Compatibilidade para convites antigos e sessões pendentes. */}
           <Route path="/definir-senha" element={<DefinirSenhaPage />} />
           <Route path="/sem-acesso" element={<ProtectedRoute><SemAcessoPage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>

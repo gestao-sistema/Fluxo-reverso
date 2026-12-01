@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { homeDoUsuario } from '../lib/perfil';
 import './ReversoLoginAlinare.css';
 
-function AlinareArt() {
+export function AlinareArt() {
   return (
     <div className="all-art" role="img" aria-label="Animação da marca Alinare">
       <span className="all-mark" aria-hidden="true" />

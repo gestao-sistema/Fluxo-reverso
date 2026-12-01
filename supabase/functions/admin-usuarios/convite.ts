@@ -114,6 +114,20 @@ export interface ChamadorConvite {
 
 export const ROTA_DEFINIR_SENHA = '/definir-senha';
 
+/** Marca visual da tela de senha, escolhida pelo domínio exato do e-mail de login. */
+export function rotaDefinirSenhaDoEmail(email: string): string {
+  const partes = email.trim().toLowerCase().split('@');
+  const dominio = partes.length === 2 ? partes[1] : undefined;
+  const marcaPorDominio: Record<string, string> = {
+    'azime.com.br': 'azime',
+    'alinare.com.br': 'alinare',
+    'novitah.com.br': 'novitah',
+  };
+  const marca = dominio ? marcaPorDominio[dominio] : undefined;
+  if (!marca) throw new Error('email_corporativo_invalido');
+  return `${ROTA_DEFINIR_SENHA}/${marca}`;
+}
+
 /** Mesma regra de origem do worker de comunicação (comunicacao-etiqueta/logic.ts): HTTPS, ou localhost em desenvolvimento. */
 export function origemAplicativoValida(valor: string | undefined): URL | null {
   if (!valor) return null;
@@ -168,9 +182,10 @@ export function convitesHabilitados(env: Record<string, string | undefined>): bo
 export type TipoLink = 'invite' | 'recovery';
 
 /** Link da página do app (token_hash), nunca o link direto do Supabase. Origem só da configuração do servidor. */
-export function montarLinkConvite(origem: URL, tokenHash: string, tipo: TipoLink = 'invite'): string {
+export function montarLinkConvite(origem: URL, tokenHash: string, tipo: TipoLink = 'invite', email?: string): string {
   if (!/^[A-Za-z0-9_-]{16,200}$/.test(tokenHash)) throw new Error('token_invalido');
-  const url = new URL(ROTA_DEFINIR_SENHA, origem);
+  const rota = email ? rotaDefinirSenhaDoEmail(email) : ROTA_DEFINIR_SENHA;
+  const url = new URL(rota, origem);
   url.searchParams.set('token_hash', tokenHash);
   url.searchParams.set('type', tipo);
   return url.toString();
@@ -304,8 +319,9 @@ export function criarServicoConvite(deps: DependenciasConvite) {
     try {
       // Reenvio: o convite pendente recebe um token novo e o anterior deixa de valer (GoTrue).
       const origem = origemDoAplicativo(deps.env)!;
+      const rota = rotaDefinirSenhaDoEmail(email);
       const { data: gerado, error: erroLink } = await admin.auth.admin.generateLink({
-        type: tipo, email, options: { redirectTo: new URL(ROTA_DEFINIR_SENHA, origem).toString() },
+        type: tipo, email, options: { redirectTo: new URL(rota, origem).toString() },
       });
       const tokenHash = gerado?.properties?.hashed_token;
       if (erroLink || !tokenHash) {
@@ -315,7 +331,7 @@ export function criarServicoConvite(deps: DependenciasConvite) {
       }
       let url: string;
       try {
-        url = montarLinkConvite(origem, tokenHash, tipo);
+        url = montarLinkConvite(origem, tokenHash, tipo, email);
       } catch {
         await finalizar(tentativaId, 'falhou', null, 'Link do convite inválido; nada foi enviado.');
         return { ...resultadoBase, estado: 'falhou' };

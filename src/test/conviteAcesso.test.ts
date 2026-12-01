@@ -213,7 +213,7 @@ describe('convite por e-mail corporativo', () => {
     expect(a.emails[0].texto).toContain('Criar minha senha:');
     const link = linkDaMensagem(a.emails[0].html);
     expect(link.origin).toBe(APP);
-    expect(link.pathname).toBe('/definir-senha');
+    expect(link.pathname).toBe('/definir-senha/azime');
     expect(link.searchParams.get('type')).toBe('invite');
     expect(link.searchParams.get('token_hash')).toMatch(/^TOKENHASHSECRETO/);
     expect(JSON.stringify(resultado) + a.logs.join('\n')).not.toContain('TOKENHASHSECRETO');

@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { homeDoUsuario } from '../lib/perfil';
 import './ReversoLoginNovitah.css';
 
-function NovitahArt() {
+export function NovitahArt() {
   return (
     <div className="nvl-art" role="img" aria-label="Animação da marca Novitah">
       <span className="nvl-mark" aria-hidden="true" />

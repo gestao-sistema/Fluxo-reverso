@@ -31,7 +31,7 @@ function caminhoInternoSolicitado(state: unknown): string | null {
   return `${from.pathname}${search}${hash}`;
 }
 
-function AzimeArt({ dark }: ArtProps) {
+export function AzimeArt({ dark }: ArtProps) {
   const id = `azl-${useId().replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const scanId = `${id}-scan`;
   const glowId = `${id}-glow`;

@@ -133,10 +133,10 @@ Domínio público do aplicativo: `https://reverso.azime.com.br`.
 
 | Onde | Ajuste | Motivo |
 |---|---|---|
-| Supabase Edge Function `admin-usuarios` e `comunicacao-etiqueta` (Secrets) | `APP_BASE_URL=https://reverso.azime.com.br` | Os links de convite e de recuperação apontam para `/definir-senha` no domínio do app. |
+| Supabase Edge Function `admin-usuarios` e `comunicacao-etiqueta` (Secrets) | `APP_BASE_URL=https://reverso.azime.com.br` | `admin-usuarios` envia convites e recuperações a `/definir-senha/{marca}` conforme o domínio do e-mail; `/definir-senha` permanece para links antigos. `comunicacao-etiqueta` usa a mesma origem do app. |
 | Supabase Edge Function `correios-rastreio` (Secrets) | `ALLOWED_ORIGINS=https://reverso.azime.com.br` | Autoriza a origem do frontend. Não usar `*`. |
 | Supabase → Authentication → URL Configuration: **Site URL** | `https://reverso.azime.com.br` | Base dos e-mails padrão do Supabase. Confirmar que nenhum outro ambiente depende do valor atual antes de trocar. |
-| Supabase → Authentication → URL Configuration: **Redirect URLs** | Adicionar `https://reverso.azime.com.br/**` (ou `.../definir-senha`). **Manter** as URLs de outros ambientes que ainda as usam. | O convite e a recuperação precisam estar na lista de redirecionamentos permitidos. |
+| Supabase → Authentication → URL Configuration: **Redirect URLs** | Adicionar os caminhos exatos `https://reverso.azime.com.br/definir-senha/azime`, `https://reverso.azime.com.br/definir-senha/alinare`, `https://reverso.azime.com.br/definir-senha/novitah` e `https://reverso.azime.com.br/definir-senha` (links antigos). **Manter** as URLs de outros ambientes que ainda as usam. | O convite e a recuperação precisam estar na lista de redirecionamentos permitidos. |
 | Supabase → Authentication → Providers / SMTP | Nenhuma alteração de provedor sem decisão | O envio de convite é feito pela função `admin-usuarios` (SMTP direto), não pelo e-mail nativo do Supabase. |
 | Power Automate (fluxo de etiqueta) | `AppBaseUrl=https://reverso.azime.com.br` | Deve coincidir com `APP_BASE_URL` usado pelo worker. |
 
@@ -172,7 +172,7 @@ Até 12/11/2026 o `nginx.conf` não mapeava `.mjs`: o `mime.types` padrão do Ng
 - Abrir `/`, `/login` e uma rota interna (ex.: `/admin/alinare`) diretamente e pelo F5. Não aceitar a tela de login como prova de autenticação.
 - Login com usuário real; conferir as telas do perfil.
 - Convite: enviar convite a uma conta de teste, abrir o link recebido, definir senha e entrar. Não usar e-mail de pessoa real sem autorização.
-- Recuperação: solicitar reenvio de senha pelo administrador e conferir `/definir-senha`.
+- Recuperação: solicitar reenvio de senha pelo administrador e conferir `/definir-senha/{marca}` conforme o domínio do e-mail.
 - Console do navegador sem `service_role` e sem erro de configuração do Supabase.
 
 **Limite do health check:** o Railway consulta `/healthz` durante a inicialização de um deployment; isso não é monitoramento contínuo nem prova que o Nginx consegue acessar login, banco, Storage, Edge Functions, SMTP, Power Automate ou Correios. Essas verificações exigem a homologação acima.
