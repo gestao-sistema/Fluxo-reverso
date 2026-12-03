@@ -9,16 +9,18 @@ import type { Tela } from '../../types';
 interface ProtectedRouteProps {
   /** Telas autorizadas para a rota. Ausente = qualquer usuário logado. */
   telas?: Tela[];
+  /** Desative em rotas filhas quando o layout pai já verificou o convite. */
+  verificarConvite?: boolean;
   children?: ReactNode;
 }
 
-export default function ProtectedRoute({ telas, children }: ProtectedRouteProps) {
+export default function ProtectedRoute({ telas, children, verificarConvite = true }: ProtectedRouteProps) {
   const { user, isLoading, isDemo, logout } = useAuth();
   const location = useLocation();
   const [estadoConvite, setEstadoConvite] = useState<{ usuarioId: string | null; estado: 'verificando' | 'livre' | 'pendente' | 'erro' }>({ usuarioId: null, estado: 'verificando' });
 
   useEffect(() => {
-    if (!user || isDemo) {
+    if (!verificarConvite || !user || isDemo) {
       setEstadoConvite({ usuarioId: user?.id ?? null, estado: 'livre' });
       return;
     }
@@ -32,7 +34,7 @@ export default function ProtectedRoute({ telas, children }: ProtectedRouteProps)
         if (ativo) setEstadoConvite({ usuarioId: user.id, estado: 'erro' });
       });
     return () => { ativo = false; };
-  }, [user, isDemo]);
+  }, [user, isDemo, verificarConvite]);
 
   // Evita flicker enquanto restaura sessão
   if (isLoading) {
@@ -54,17 +56,17 @@ export default function ProtectedRoute({ telas, children }: ProtectedRouteProps)
 
   // Uma conta com senha pendente pode apenas concluir essa etapa ou sair.
   // O banco também aplica esta regra nas permissões usadas por RLS e RPCs.
-  if (!isDemo && estadoConvite.usuarioId !== user.id) {
+  if (verificarConvite && !isDemo && estadoConvite.usuarioId !== user.id) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100" role="status">
         <div className="w-8 h-8 rounded-full border-4 border-slate-200 border-t-blue-500 animate-spin" />
       </div>
     );
   }
-  if (!isDemo && estadoConvite.estado === 'pendente') {
+  if (verificarConvite && !isDemo && estadoConvite.estado === 'pendente') {
     return <Navigate to="/definir-senha" replace state={{ from: location }} />;
   }
-  if (!isDemo && estadoConvite.estado === 'erro') {
+  if (verificarConvite && !isDemo && estadoConvite.estado === 'erro') {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-100 p-6">
         <p role="alert">Não foi possível confirmar se a senha está pendente. Tente novamente ou saia da sessão.</p>

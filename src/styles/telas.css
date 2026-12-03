@@ -24,6 +24,23 @@ select:-webkit-autofill {
   caret-color: var(--text);
 }
 
+/* Nos logins de marca, o autofill acompanha o campo translúcido em vez de
+   usar a superfície global, que pode virar uma faixa escura dentro do input. */
+:is(.alinare-login, .novitah-login, .azime-login)
+  :is(.all-input, .nvl-input, .azl-input)
+  input:-webkit-autofill,
+:is(.alinare-login, .novitah-login, .azime-login)
+  :is(.all-input, .nvl-input, .azl-input)
+  input:-webkit-autofill:hover,
+:is(.alinare-login, .novitah-login, .azime-login)
+  :is(.all-input, .nvl-input, .azl-input)
+  input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--field) inset;
+  box-shadow: 0 0 0 1000px var(--field) inset;
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+}
+
 /* ── Painéis: superfície de conteúdo (.card do padrão, seção 6.5) ─────────── */
 :is(
   .surface-panel, .filter-panel, .chart-panel, .kpi-card, .dashboard-panel, .dashboard-stage,

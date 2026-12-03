@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -33,8 +33,15 @@ const LixeiraPage = lazy(() => import('./pages/LixeiraPage'));
 /** Mantém o redirecionamento original conforme as telas autorizadas do perfil. */
 function HomeRedirect() {
   const { user, isLoading } = useAuth();
-  if (isLoading) return null;
+  if (isLoading) return <div className="estado-carregando" role="status" aria-label="Restaurando sessão" />;
   return <Navigate to={user ? homeDoUsuario(user) : '/login/azime'} replace />;
+}
+
+/** PWA abre na rota de login; uma sessão já válida deve ir direto para o sistema. */
+function LoginRedirect({ children }: { children: ReactNode }) {
+  const { user, isLoading } = useAuth();
+  if (isLoading || !user) return <>{children}</>;
+  return <Navigate to={homeDoUsuario(user)} replace />;
 }
 
 export default function App() {
@@ -73,9 +80,9 @@ export default function App() {
       <PwaProvider>
         <Suspense fallback={<div className="estado-carregando" role="status" aria-label="Carregando tela" />}>
         <Routes>
-          <Route path="/login/azime" element={<LoginPage />} />
-          <Route path="/login/alinare" element={<AlinareLoginPage />} />
-          <Route path="/login/novitah" element={<NovitahLoginPage />} />
+          <Route path="/login/azime" element={<LoginRedirect><LoginPage /></LoginRedirect>} />
+          <Route path="/login/alinare" element={<LoginRedirect><AlinareLoginPage /></LoginRedirect>} />
+          <Route path="/login/novitah" element={<LoginRedirect><NovitahLoginPage /></LoginRedirect>} />
           {/* Uma página de senha por marca; o convite escolhe a rota pelo domínio do e-mail de login. */}
           <Route path="/definir-senha/azime" element={<DefinirSenhaPage marca="azime" />} />
           <Route path="/definir-senha/alinare" element={<DefinirSenhaPage marca="alinare" />} />
@@ -85,35 +92,35 @@ export default function App() {
           <Route path="/sem-acesso" element={<ProtectedRoute><SemAcessoPage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<ProtectedRoute telas={['dashboard-geral', 'dashboard-alinare', 'dashboard-novitah']}><DashboardPage /></ProtectedRoute>} />
-            <Route path="lista" element={<ProtectedRoute telas={['lista-geral', 'lista-alinare', 'lista-novitah']}><ListPage /></ProtectedRoute>} />
+            <Route path="dashboard" element={<ProtectedRoute verificarConvite={false} telas={['dashboard-geral', 'dashboard-alinare', 'dashboard-novitah']}><DashboardPage /></ProtectedRoute>} />
+            <Route path="lista" element={<ProtectedRoute verificarConvite={false} telas={['lista-geral', 'lista-alinare', 'lista-novitah']}><ListPage /></ProtectedRoute>} />
             <Route path="kanban" element={<RotaAposentada destinos={[
               { to: '/admin/lista', telas: ['lista-geral', 'lista-alinare', 'lista-novitah'], parametros: { empresa: 'empresa' } },
               { to: '/admin/etiquetas', telas: ['emitir-etiqueta'] },
             ]} />} />
-            <Route path="usuarios" element={<ProtectedRoute telas={['usuarios']}><UsuariosPage /></ProtectedRoute>} />
-            <Route path="lixeira" element={<ProtectedRoute telas={['usuarios']}><LixeiraPage /></ProtectedRoute>} />
+            <Route path="usuarios" element={<ProtectedRoute verificarConvite={false} telas={['usuarios']}><UsuariosPage /></ProtectedRoute>} />
+            <Route path="lixeira" element={<ProtectedRoute verificarConvite={false} telas={['usuarios']}><LixeiraPage /></ProtectedRoute>} />
             {/* Capacidade administrativa; a autorização real é conferida nas RPCs do banco */}
-            <Route path="comunicacoes" element={<ProtectedRoute telas={['usuarios']}><ComunicacoesPage /></ProtectedRoute>} />
+            <Route path="comunicacoes" element={<ProtectedRoute verificarConvite={false} telas={['usuarios']}><ComunicacoesPage /></ProtectedRoute>} />
             <Route path="relatorios" element={<RotaAposentada destinos={[
               { to: '/admin/dashboard', telas: ['dashboard-geral', 'dashboard-alinare', 'dashboard-novitah'], parametros: { empresa: 'empresa', inicio: 'dataInicio', fim: 'dataFim' } },
               { to: '/admin/lista', telas: ['lista-geral', 'lista-alinare', 'lista-novitah'], parametros: { empresa: 'empresa', inicio: 'dataInicio', fim: 'dataFim' } },
             ]} />} />
-            <Route path="aprovacoes" element={<ProtectedRoute telas={['aprovar-reversa']}><ApprovalQueuePage /></ProtectedRoute>} />
-            <Route path="meus-pedidos" element={<ProtectedRoute telas={['formulario-alinare', 'formulario-novitah', 'nc-edit']}><MeusPedidosPage /></ProtectedRoute>} />
-            <Route path="etiquetas" element={<ProtectedRoute telas={['emitir-etiqueta']}><FilaOperacionalPage /></ProtectedRoute>} />
+            <Route path="aprovacoes" element={<ProtectedRoute verificarConvite={false} telas={['aprovar-reversa']}><ApprovalQueuePage /></ProtectedRoute>} />
+            <Route path="meus-pedidos" element={<ProtectedRoute verificarConvite={false} telas={['formulario-alinare', 'formulario-novitah', 'nc-edit']}><MeusPedidosPage /></ProtectedRoute>} />
+            <Route path="etiquetas" element={<ProtectedRoute verificarConvite={false} telas={['emitir-etiqueta']}><FilaOperacionalPage /></ProtectedRoute>} />
             <Route path="checkin" element={<RotaAposentada destinos={[
               { to: '/admin/etiquetas', telas: ['emitir-etiqueta'] },
               { to: '/admin/lista', telas: ['lista-geral', 'lista-alinare', 'lista-novitah'] },
             ]} />} />
             {/* Formulário de reversa: aberto pelo formulário da empresa ou a partir de uma NC */}
-            <Route path="alinare" element={<ProtectedRoute telas={['formulario-alinare', 'nc-edit']}><AlinareFormPage /></ProtectedRoute>} />
-            <Route path="novitah" element={<ProtectedRoute telas={['formulario-novitah', 'nc-edit']}><NovitahFormPage /></ProtectedRoute>} />
-            <Route path="nc" element={<ProtectedRoute telas={['nc', 'nc-edit']}><NcListPage /></ProtectedRoute>} />
-            <Route path="nc/nova" element={<ProtectedRoute telas={['nc-edit']}><NcFormPage /></ProtectedRoute>} />
-            <Route path="nc/painel" element={<ProtectedRoute telas={['nc', 'nc-edit']}><NcPainelPage /></ProtectedRoute>} />
-            <Route path="nc/listas" element={<ProtectedRoute telas={['usuarios']}><NcListasPage /></ProtectedRoute>} />
-            <Route path="nc/:id" element={<ProtectedRoute telas={['nc', 'nc-edit']}><NcFormPage /></ProtectedRoute>} />
+            <Route path="alinare" element={<ProtectedRoute verificarConvite={false} telas={['formulario-alinare', 'nc-edit']}><AlinareFormPage /></ProtectedRoute>} />
+            <Route path="novitah" element={<ProtectedRoute verificarConvite={false} telas={['formulario-novitah', 'nc-edit']}><NovitahFormPage /></ProtectedRoute>} />
+            <Route path="nc" element={<ProtectedRoute verificarConvite={false} telas={['nc', 'nc-edit']}><NcListPage /></ProtectedRoute>} />
+            <Route path="nc/nova" element={<ProtectedRoute verificarConvite={false} telas={['nc-edit']}><NcFormPage /></ProtectedRoute>} />
+            <Route path="nc/painel" element={<ProtectedRoute verificarConvite={false} telas={['nc', 'nc-edit']}><NcPainelPage /></ProtectedRoute>} />
+            <Route path="nc/listas" element={<ProtectedRoute verificarConvite={false} telas={['usuarios']}><NcListasPage /></ProtectedRoute>} />
+            <Route path="nc/:id" element={<ProtectedRoute verificarConvite={false} telas={['nc', 'nc-edit']}><NcFormPage /></ProtectedRoute>} />
           </Route>
           <Route path="/alinare" element={<Navigate to="/admin/alinare" replace />} />
           <Route path="/novitah" element={<Navigate to="/admin/novitah" replace />} />

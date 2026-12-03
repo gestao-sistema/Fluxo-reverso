@@ -64,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UsuarioAutenticado | null>(() => demoAtivo() ? usuarioDemoAtual() : null);
   const [isLoading, setIsLoading] = useState(() => !demoAtivo());
   const sessaoExpiradaRef = useRef<string | null>(null);
+  const authEstadoVersionRef = useRef(0);
   const sincronizacaoModoCorRef = useRef<string | null>(null);
 
   // Restaura sessão (async via Supabase) e observa mudanças
@@ -75,13 +76,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    const versaoDaRestauracao = authEstadoVersionRef.current;
 
-    authService.getSessao().then((sessao) => {
-      if (active) {
+    void authService.getSessao()
+      .then((sessao) => {
+        if (!active || authEstadoVersionRef.current !== versaoDaRestauracao) return;
         if (!sessao || sessaoExpiradaRef.current !== sessao.id) setUser(sessao);
-        setIsLoading(false);
-      }
-    });
+      })
+      .catch(() => {
+        // A tela de login continua disponível quando a rede ou o Auth falham.
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
     const unsub = authService.onMudancaSessao((u) => {
       if (active && (!u || sessaoExpiradaRef.current !== u.id)) setUser(u);
@@ -236,18 +243,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         encerrarDemo();
         setIsDemo(false);
         sessaoExpiradaRef.current = null;
+        authEstadoVersionRef.current += 1;
         limparUltimaAtividade();
         const sessao = await authService.login(usuario, senha);
+        authEstadoVersionRef.current += 1;
         salvarUltimaAtividade(Date.now());
         setUser(sessao);
+        setIsLoading(false);
         return sessao;
       },
       async logout() {
         encerrarDemo();
         setIsDemo(false);
+        authEstadoVersionRef.current += 1;
         await authService.logout();
+        authEstadoVersionRef.current += 1;
         limparUltimaAtividade();
         setUser(null);
+        setIsLoading(false);
       },
       async alterarSenha(senhaAtual, novaSenha) {
         await authService.alterarSenha(senhaAtual, novaSenha);
