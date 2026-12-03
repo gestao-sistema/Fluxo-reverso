@@ -538,8 +538,8 @@ const supabaseApiService: IApiService = {
       .select('*')
       .eq('empresa', empresa)
       .eq('codigo_cliente', codigoCliente)
-      .order('data_solicitacao', { ascending: false })
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('data_solicitacao', { ascending: false });
 
     checarErro(error, 'Erro ao buscar o histórico da cliente.');
     return (data ?? []) as Solicitacao[];

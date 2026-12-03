@@ -69,6 +69,12 @@ export const formSchema = z
       .string({ error: (issue) => issue.input === undefined ? 'Informe o número do endereço.' : undefined })
       .transform(val => val.replace(/<[^>]*>?/gm, '').trim())
       .pipe(z.string().min(1, 'Informe o número ou S/N.').max(20, 'Número muito longo.')),
+    complemento_endereco: z
+      .string()
+      .transform(val => val.replace(/<[^>]*>?/gm, '').trim())
+      .pipe(z.string().max(120, 'Complemento muito longo (máximo 120 caracteres).'))
+      .optional()
+      .or(z.literal('')),
 
     /** Dados do endereço da outra cliente, exibidos para "Clientes trocados". */
     cep_destino_troca: z.string().optional().or(z.literal('')),
@@ -76,6 +82,12 @@ export const formSchema = z
       .string()
       .transform(val => val.replace(/<[^>]*>?/gm, '').trim())
       .pipe(z.string().max(20, 'Número muito longo.'))
+      .optional()
+      .or(z.literal('')),
+    complemento_destino_troca: z
+      .string()
+      .transform(val => val.replace(/<[^>]*>?/gm, '').trim())
+      .pipe(z.string().max(120, 'Complemento muito longo (máximo 120 caracteres).'))
       .optional()
       .or(z.literal('')),
     endereco_destino_troca: z

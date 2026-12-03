@@ -67,6 +67,47 @@ function MensagemErro({ id, children }: { id: string; children: ReactNode }) {
 
 const STATUS_EM_ABERTO: StatusSolicitacao[] = ['aguardando_aprovacao', 'pendente', 'etiqueta_gerada', 'postado', 'em_transito'];
 
+function separarEnderecoMemorizado(valor: string) {
+  let texto = valor.trim();
+  let cep = '';
+  let complemento = '';
+
+  const correspondenciaCep = texto.match(/(?:\bCEP\s*:?\s*)?(\d{5})-?(\d{3})\b/i);
+  if (correspondenciaCep) {
+    cep = `${correspondenciaCep[1]}${correspondenciaCep[2]}`;
+    texto = texto.replace(correspondenciaCep[0], '').replace(/[,·\s]+$/, '').trim();
+  }
+
+  const correspondenciaComplemento = texto.match(/(?:,\s*|·\s*)complemento\s*:\s*([\s\S]*)$/i);
+  if (correspondenciaComplemento?.index !== undefined) {
+    complemento = correspondenciaComplemento[1].trim();
+    texto = texto.slice(0, correspondenciaComplemento.index).replace(/[,·\s]+$/, '').trim();
+  }
+
+  const partes = texto.split(/\s*(?:,|·)\s*/).map((parte) => parte.trim()).filter(Boolean);
+  const numeroValido = /^(?:n(?:[ºo.]|úmero)?\s*)?(\d{1,6}[a-z]?|s\s*\/?\s*n)$/i;
+  const indiceNumero = partes.length > 1 && numeroValido.test(partes.at(-1) ?? '')
+    ? partes.length - 1
+    : partes.length > 1 && numeroValido.test(partes[1]) ? 1 : -1;
+  let numero = '';
+  if (indiceNumero >= 0) {
+    numero = partes[indiceNumero].match(numeroValido)?.[1].replace(/\s+/g, '').toUpperCase() ?? '';
+    partes.splice(indiceNumero, 1);
+  }
+
+  return { endereco: partes.join(', '), numero, complemento, cep };
+}
+
+function montarEnderecoCompleto(endereco: string | undefined, numero: string | undefined, complemento: string | undefined, cep: string) {
+  const cepFormatado = cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : '';
+  return [
+    endereco?.trim(),
+    numero?.trim(),
+    complemento?.trim() ? `Complemento: ${complemento.trim()}` : '',
+    cepFormatado ? `CEP ${cepFormatado}` : '',
+  ].filter(Boolean).join(', ');
+}
+
 // ── Props do componente ───────────────────────────────────────────────────────
 interface ReverseLogisticsFormProps {
   empresa: Empresa;
@@ -89,6 +130,8 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
   const [erroCep, setErroCep] = useState('');
   const [buscandoCep, setBuscandoCep] = useState(false);
   const cepRequestRef = useRef(0);
+  const cepEditadoRef = useRef(false);
+  const codigoDadosClienteRef = useRef<string | null>(null);
   const [cepDestinoTroca, setCepDestinoTroca] = useState('');
   const [erroCepDestinoTroca, setErroCepDestinoTroca] = useState('');
   const [buscandoCepDestinoTroca, setBuscandoCepDestinoTroca] = useState(false);
@@ -138,8 +181,10 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
       nome_cliente: '',
       endereco_postagem: '',
       numero_endereco: '',
+      complemento_endereco: '',
       cep_destino_troca: '',
       numero_destino_troca: '',
+      complemento_destino_troca: '',
       endereco_destino_troca: '',
       motivo: undefined,
       justificativa_outros: '',
@@ -157,6 +202,21 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
 
   useEffect(() => {
     const codigoConsulta = typeof codigoClienteAtual === 'number' ? codigoClienteAtual : Number.NaN;
+    const chaveDadosCliente = Number.isSafeInteger(codigoConsulta) && codigoConsulta > 0
+      ? `${empresa}:${codigoConsulta}`
+      : null;
+    if (codigoDadosClienteRef.current !== null && codigoDadosClienteRef.current !== chaveDadosCliente) {
+      setValue('nome_cliente', '');
+      setValue('endereco_postagem', '');
+      setValue('numero_endereco', '');
+      setValue('complemento_endereco', '');
+      setCep('');
+      setErroCep('');
+      setBuscandoCep(false);
+      cepEditadoRef.current = false;
+      cepRequestRef.current += 1;
+      codigoDadosClienteRef.current = null;
+    }
     if (!Number.isSafeInteger(codigoConsulta) || codigoConsulta <= 0) {
       setHistoricoCliente([]);
       setCarregandoHistoricoCliente(false);
@@ -164,19 +224,48 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
       return;
     }
 
+    codigoDadosClienteRef.current = chaveDadosCliente;
     let ativo = true;
     setHistoricoCliente([]);
     setCarregandoHistoricoCliente(true);
     setErroHistoricoCliente(false);
     const temporizador = window.setTimeout(() => {
       apiService.getHistoricoCliente(empresa, codigoConsulta)
-        .then((historico) => { if (ativo) setHistoricoCliente(historico); })
-        .catch(() => { if (ativo) { setHistoricoCliente([]); setErroHistoricoCliente(true); } })
+        .then((historico) => {
+          if (!ativo) return;
+          setHistoricoCliente(historico);
+          const maisRecente = historico[0];
+          if (!maisRecente) return;
+
+          const enderecoSalvo = separarEnderecoMemorizado(maisRecente.endereco_postagem ?? '');
+          if (!getValues('nome_cliente').trim() && maisRecente.nome_cliente?.trim()) {
+            setValue('nome_cliente', maisRecente.nome_cliente);
+          }
+          if (!getValues('endereco_postagem').trim() && enderecoSalvo.endereco) {
+            setValue('endereco_postagem', enderecoSalvo.endereco);
+          }
+          if (!getValues('numero_endereco').trim() && enderecoSalvo.numero) {
+            setValue('numero_endereco', enderecoSalvo.numero);
+          }
+          if (!(getValues('complemento_endereco') ?? '').trim() && enderecoSalvo.complemento) {
+            setValue('complemento_endereco', enderecoSalvo.complemento);
+          }
+          if (!cepEditadoRef.current && enderecoSalvo.cep) {
+            setCep(enderecoSalvo.cep);
+            setErroCep('');
+          }
+        })
+        .catch(() => {
+          if (ativo) {
+            setHistoricoCliente([]);
+            setErroHistoricoCliente(true);
+          }
+        })
         .finally(() => { if (ativo) setCarregandoHistoricoCliente(false); });
     }, 300);
 
     return () => { ativo = false; window.clearTimeout(temporizador); };
-  }, [codigoClienteAtual, empresa]);
+  }, [codigoClienteAtual, empresa, getValues, setValue]);
 
   const solicitacoesAbertasDaCliente = historicoCliente.filter((item) => STATUS_EM_ABERTO.includes(item.status)).length;
 
@@ -197,6 +286,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
 
   const alterarCep = (valor: string, destinoTroca = false) => {
     const cepLimpo = valor.replace(/\D/g, '').slice(0, 8);
+    if (!destinoTroca) cepEditadoRef.current = true;
     const atualizarCep = destinoTroca ? setCepDestinoTroca : setCep;
     const atualizarErro = destinoTroca ? setErroCepDestinoTroca : setErroCep;
     const atualizarBusca = destinoTroca ? setBuscandoCepDestinoTroca : setBuscandoCep;
@@ -280,9 +370,9 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
         setor: data.setor,
         codigo_cliente: data.codigo_cliente,
         nome_cliente: data.nome_cliente,
-        endereco_postagem: `${data.endereco_postagem.trim()}, ${data.numero_endereco.trim()}${cep ? `, CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : ''}`,
+        endereco_postagem: montarEnderecoCompleto(data.endereco_postagem, data.numero_endereco, data.complemento_endereco, cep),
         endereco_destino_troca: exibirEnderecoDestino
-          ? `${data.endereco_destino_troca?.trim()}, ${data.numero_destino_troca?.trim()}${cepDestinoTroca ? `, CEP ${cepDestinoTroca.slice(0, 5)}-${cepDestinoTroca.slice(5)}` : ''}`
+          ? montarEnderecoCompleto(data.endereco_destino_troca, data.numero_destino_troca, data.complemento_destino_troca, cepDestinoTroca)
           : null,
         motivo: data.motivo,
         justificativa_outros: exibirJustificativa
@@ -307,6 +397,8 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
       setValue('solicitante', user.nome);
       setCep('');
       setErroCep('');
+      cepEditadoRef.current = false;
+      codigoDadosClienteRef.current = null;
       setCepDestinoTroca('');
       setErroCepDestinoTroca('');
       // Reinicia o cronômetro para o próximo preenchimento, aguardando nova interação
@@ -496,6 +588,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
                         : 'Nenhuma solicitação anterior encontrada para este código nesta empresa.'}
                     </p>
                     {historicoCliente.length > 0 && <p className="b-text small">Aviso para conferência: este histórico não impede um novo pedido.</p>}
+                    {historicoCliente.length > 0 && <p className="b-text small">O nome e o endereço sugeridos vêm do pedido mais recente; confira e edite se necessário.</p>}
                     {historicoCliente.length > 0 && (
                       <ul className="b-text xs" style={{ margin: 0, paddingLeft: 18 }}>
                         {historicoCliente.slice(0, 5).map((item) => (
@@ -543,7 +636,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
               <input
                 id="numero_endereco"
                 type="text"
-                autoComplete="address-line2"
+                autoComplete="off"
                 placeholder="Ex: 125 ou S/N"
                 disabled={isSubmitting}
                 aria-required="true"
@@ -555,7 +648,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
               {errors.numero_endereco && <MensagemErro id="err-numero">{errors.numero_endereco.message}</MensagemErro>}
             </div>
 
-            <div className="field full">
+            <div className="field">
               <label htmlFor="endereco_postagem">
                 Endereço <span className="req" aria-hidden="true">*</span>
               </label>
@@ -571,8 +664,22 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
                 className="input"
                 {...register('endereco_postagem')}
               />
-              <span className="help">Preenchido pelo CEP; confira e ajuste se precisar.</span>
+              <span className="help">Preenchido pelo CEP ou pelo histórico do código; confira e ajuste se precisar.</span>
               {errors.endereco_postagem && <MensagemErro id="err-endereco">{errors.endereco_postagem.message}</MensagemErro>}
+            </div>
+
+            <div className="field">
+              <label htmlFor="complemento_endereco">Complemento</label>
+              <input
+                id="complemento_endereco"
+                type="text"
+                autoComplete="address-line2"
+                maxLength={120}
+                placeholder="Apartamento, bloco, sala…"
+                disabled={isSubmitting}
+                className="input"
+                {...register('complemento_endereco')}
+              />
             </div>
           </div>
         </div>
@@ -645,7 +752,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
                     <input
                       id="numero_destino_troca"
                       type="text"
-                      autoComplete="address-line2"
+                      autoComplete="off"
                       placeholder="Ex: 125 ou S/N"
                       disabled={isSubmitting}
                       aria-required="true"
@@ -657,7 +764,7 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
                     {errors.numero_destino_troca && <MensagemErro id="err-numero-destino-troca">{errors.numero_destino_troca.message}</MensagemErro>}
                   </div>
 
-                  <div className="field full">
+                  <div className="field">
                     <label htmlFor="endereco_destino_troca">
                       Endereço <span className="req" aria-hidden="true">*</span>
                     </label>
@@ -674,6 +781,20 @@ export default function ReverseLogisticsForm({ empresa }: ReverseLogisticsFormPr
                       {...register('endereco_destino_troca')}
                     />
                     {errors.endereco_destino_troca && <MensagemErro id="err-endereco-destino-troca">{errors.endereco_destino_troca.message}</MensagemErro>}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="complemento_destino_troca">Complemento</label>
+                    <input
+                      id="complemento_destino_troca"
+                      type="text"
+                      autoComplete="address-line2"
+                      maxLength={120}
+                      placeholder="Apartamento, bloco, sala…"
+                      disabled={isSubmitting}
+                      className="input"
+                      {...register('complemento_destino_troca')}
+                    />
                   </div>
                 </div>
               </section>

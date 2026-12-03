@@ -60,6 +60,7 @@ export default function NotificacoesEmissaoBell() {
 
   // Resposta de uma consulta feita para o perfil anterior (troca rápida) não pode sobrescrever a atual
   const sequencia = useRef(0);
+  const menuRef = useRef<HTMLDivElement>(null);
   const carregar = useCallback(async (silencioso = false) => {
     if (!usuarioId) return;
     const minha = ++sequencia.current;
@@ -126,8 +127,16 @@ export default function NotificacoesEmissaoBell() {
     const fecharComEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setAberto(false);
     };
+    const fecharAoClicarFora = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || menuRef.current?.contains(event.target)) return;
+      setAberto(false);
+    };
     window.addEventListener('keydown', fecharComEsc);
-    return () => window.removeEventListener('keydown', fecharComEsc);
+    document.addEventListener('pointerdown', fecharAoClicarFora);
+    return () => {
+      window.removeEventListener('keydown', fecharComEsc);
+      document.removeEventListener('pointerdown', fecharAoClicarFora);
+    };
   }, [aberto]);
 
   const itens = useMemo<ItemDoSino[]>(() => [
@@ -192,7 +201,7 @@ export default function NotificacoesEmissaoBell() {
   };
 
   return (
-    <div className="notificacoes-emissao">
+    <div className="notificacoes-emissao" ref={menuRef}>
       <button
         type="button"
         className="icon-btn notificacoes-emissao-trigger"
