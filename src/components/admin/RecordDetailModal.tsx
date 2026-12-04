@@ -438,6 +438,12 @@ export default function RecordDetailModal({
   );
 
   const situacao = statusEfetivo(solicitacao);
+  const eventoAprovacaoRecente = historico.find((item) => item.id.startsWith('aprovacao-'));
+  const nomeAprovadorHistorico = eventoAprovacaoRecente
+    && (eventoAprovacaoRecente.acao === 'Solicitação aprovada'
+      || eventoAprovacaoRecente.acao.startsWith('Solicitação rejeitada'))
+    ? eventoAprovacaoRecente.user_nome
+    : null;
   const temCodigo = !!solicitacao.codigo_rastreio;
   const outrosPedidosCliente = historicoCliente.filter((item) => item.id !== solicitacao.id);
   const pedidosAbertosCliente = outrosPedidosCliente.filter((item) => statusEmAberto.includes(item.status)).length;
@@ -532,7 +538,7 @@ export default function RecordDetailModal({
             <div className="grid grid-cols-2 gap-2">
               <FieldInfo label="Solicitante" value={solicitacao.solicitante} bg />
               <FieldInfo label="Setor" value={solicitacao.setor} bg />
-              <FieldInfo label="Autorizador" value={solicitacao.aprovacao_decidida_por_nome || solicitacao.autorizacao || (situacao === 'reprovado' ? 'Não aprovada' : 'Aguardando aprovação')} bg />
+              <FieldInfo label="Autorizador" value={solicitacao.aprovacao_decidida_por_nome || nomeAprovadorHistorico || solicitacao.autorizacao || (situacao === 'reprovado' ? 'Não aprovada' : 'Aguardando aprovação')} bg />
               <FieldInfo label="Preenchimento" value={formatarTempo(solicitacao.tempo_preenchimento_segundos)} bg />
             </div>
           </div>
