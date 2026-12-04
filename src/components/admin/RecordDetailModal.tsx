@@ -532,7 +532,7 @@ export default function RecordDetailModal({
             <div className="grid grid-cols-2 gap-2">
               <FieldInfo label="Solicitante" value={solicitacao.solicitante} bg />
               <FieldInfo label="Setor" value={solicitacao.setor} bg />
-              <FieldInfo label="Autorizador" value={solicitacao.autorizacao || (situacao === 'reprovado' ? 'Não aprovada' : 'Aguardando aprovação')} bg />
+              <FieldInfo label="Autorizador" value={solicitacao.aprovacao_decidida_por_nome || solicitacao.autorizacao || (situacao === 'reprovado' ? 'Não aprovada' : 'Aguardando aprovação')} bg />
               <FieldInfo label="Preenchimento" value={formatarTempo(solicitacao.tempo_preenchimento_segundos)} bg />
             </div>
           </div>

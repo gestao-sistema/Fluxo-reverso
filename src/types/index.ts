@@ -133,6 +133,8 @@ export interface Solicitacao {
   aprovacao_status?: 'aguardando_aprovacao' | 'aprovada' | 'rejeitada' | null;
   aprovacao_legada?: boolean;
   aprovacao_justificativa?: string | null;
+  /** Nome de quem registrou a decisão de aprovação ou rejeição. */
+  aprovacao_decidida_por_nome?: string | null;
   /** Setor interno responsável */
   setor: string;
   /** Código numérico da cliente no sistema */
